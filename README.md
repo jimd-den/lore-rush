@@ -1,125 +1,153 @@
-# Lore Rush ⚡
+# Lore Rush V2
 
-Ultrasmall, mobile-first, large-format, no-build web app. Paste a paragraph,
-break it into ideas, expand it in plain words with web research, then play
-throwaway True/False case studies with OpenRouter — no "according to the
-text" questions, because you probably haven't read it yet — answer fast,
-then unlock the paragraph as a cloze card.
+Questions are disposable. Understanding is cumulative.
 
-## Deploy to GitHub Pages
+Serve the repository root with `python3 -m http.server 8000`, then open
+[localhost](http://localhost:8000/). No install or build step. GitHub Pages
+can serve the branch root. Netlify can use the included configuration.
+Use a modern browser with IndexedDB. Opening index.html via file:// can block modules.
 
-Push this folder to `main` in a public repo, then in GitHub go to
-Settings > Pages > Build and deployment > Deploy from a branch, choose
-`main` / `/ (root)`, and save. The site will be at
-`https://<username>.github.io/lore-rush/`. The empty `.nojekyll` file
-tells Pages to serve the files as-is, with no Jekyll processing. All
-asset paths are relative, so the `/lore-rush/` subpath works.
+## Using Lore Rush
 
-## Deploy to Netlify (pick one)
+- **Inquiry** resumes the current claim or feedback. Choose False with ← or F,
+  True with → or T, H for a hint, S to skip, ↑ or Enter to advance. Tap the controls
+  or swipe horizontally to answer and up at the bottom to continue. Explanations and
+  evidence are free. Occasionally try an explanation before revealing the answer,
+  compare it yourself and acknowledge whether it covered the principle.
+- **Archive** switches sources, accepts pasted text and plain text or Markdown files,
+  and combines checked worlds for future generations. Each source keeps its own
+  position. Start with 20 lunar physics and 12 photosynthesis inquiries without
+  credentials. With generation off, the stream eventually recycles these examples.
+- **Atlas** connects up to eight recent concepts. Select a node to inspect evidence.
+  The list includes every compiled concept, review dates, assumptions to revisit
+  and a collapsible summary for this browser.
+- **Settings** controls palette, optional vibrations, model and accuracy target.
+  Edit CSS variables to change paper, ink, accent, solar disc and type.
+  The landscape and orbit engraving are seeded SVG. Reduced motion is respected.
 
-1. **Drag & drop (fastest):** drag the `lore-rush` folder — or the zip — onto
-   https://app.netlify.com/drop
-2. **CLI:** `netlify deploy --dir=. --prod` from inside this folder
-3. **Git:** push this folder as a repo root; Netlify needs no build command
-   (`netlify.toml` already sets `publish = "."` and no build).
+## Generation and privacy
 
-## How it plays
+Generation starts disabled. To study new text, open Settings → Model & difficulty,
+supply a model ID and key for OpenRouter, enable generation and save.
+For local inference, use an OpenAI-compatible chat completions URL and the server's
+model ID. A key is optional for local endpoints. Allow the app origin in server
+CORS settings. An HTTPS deployment may block insecure endpoints. Enable strict
+schema requests only when the provider supports them.
 
-1. Paste the paragraph material you want to learn, then pick a lore book
-   (or tap a sample, or pick from your saved lore library). Tap "Break it
-   down" to split the paragraph into bite-size ideas, and "Expand in plain
-   words" for a web-researched layman's expansion — NOT a summary: it keeps
-   every idea, explains it in plain words, adds an everyday example, why it
-   matters, tricky words, and what people get wrong, with web sources listed
-   when available. Web search uses OpenRouter's web plugin and costs a few
-   cents per request even on free models; if a model can't do web search,
-   the expansion falls back to paragraph-only and says so.
-2. Pick an explanation style (ELI5, Plain, Story, Analogy, Straight) and
-   whether explanations show after each answer at all — explanations explain
-   the idea itself, never just "because the paragraph says so". Open
-   "Prompt — visible & editable" (closed by default, like all dropdowns)
-   to see and edit exactly what gets sent (system prompt + user template
-   with {paragraph} {expansion} {lore} {count} {previous} {seed}
-   {explainStyle} {caseType}); it saves on this device, and "Preview final
-   prompt" shows it with your inputs filled in. "Reset prompt" restores
-   defaults.
-3. Paste an OpenRouter key (https://openrouter.ai/keys) and pick a model.
-   "Load models" fetches the live list, free models first.
-   Default suggestion: `openai/gpt-oss-20b:free`.
-4. No batches: the first case study is generated, then case studies keep
-   being generated one at a time in the background, up to 3 ready ahead,
-   while you answer. Each case study is standalone — a named person in a
-   concrete situation, with the facts needed inside the case — never
-   "according to the text". Case types rotate per run (spot the mistake,
-   predict, pick a plan, what goes wrong, everyday parallel), feedback
-   phrases vary, and streak milestones pay differently (5-streak +15 XP,
-   10-streak +30 XP), so no two runs feel the same.
-5. Play screen, stripped to the point: a question, huge stacked TRUE and
-   FALSE buttons (True beeps high, False beeps low, correct/wrong change
-   the pitch again), a ? button, and a 💡 hint marker with a count.
-   Nothing else to tap. Tap ? to ask the AI to explain further — a real
-   OpenRouter call in your chosen explanation style, with a new example,
-   not just the canned why (before answering it must not give the answer
-   away; after answering it explains why in depth). Tap the card, or
-   True/False again, after answering to get the next question — no Next,
-   Skip, tap-to-beat, buy-hint, timer, queue, or slot box on this screen.
-   Answer True/False by tap, swipe (right = true, left = false), or keys
-   T / F / arrows; after answering, any of those advances. Fast answers
-   and streaks earn bonus XP. The tiny End link is the only way out, to
-   the cloze card.
-6. Tap "End & open cloze card" and the same paragraph appears with key
-   words blanked out. Fill them from memory, check for +20 XP per blank,
-   or reveal them (no XP). Then go again, same paragraph and lore.
+Enabling inference can incur charges. Only use endpoints you trust with the
+selected source passages, extracted principles, active world details and example
+questions. The app never sends your reflection text or learner history as a log.
+No analytics service. A separate verification call to the same model can still
+make the same error. Inspect the supplied evidence, especially on contested topics.
 
-No key? Tap **Play demo (no key)** — scenario questions about
-photosynthesis, dressed in Library Cat lore.
+V1 stored saved lore as strings in localStorage, plus settings, prompts and
+economy totals. It did not save pasted study paragraphs. First launch on the
+same origin copies saved lore into Archive, retains all three sample worlds,
+the photosynthesis source and the model preference. No old keys are erased.
+V1's existing OpenRouter key is read only for the original endpoint. New keys
+live in sessionStorage bound to the endpoint. Clear the old key separately
+if using a shared computer. Economy totals and custom V1 prompt templates stay
+unused. Moving domains or ports creates a separate browser library.
 
-## If a model won't return JSON
+## Design decisions
 
-The parser now accepts markdown fences, an object wrapping the array,
-trailing commas, alternate field names (question/answer/explanation), and
-answers hidden in a reasoning field. If the first reply still fails, the app
-retries once at low temperature with the JSON-only rule restated. If that
-also fails, the error shows the model's raw reply in the "Last raw model
-reply" box, so you can see what it actually sent and fix the prompt or
-switch models. Small/free models are the usual culprits — a stronger
-instruction-following model, or a shorter paragraph, usually fixes it.
+V1 coupled DOM updates, timers, prefetch, rewards and API configuration in
+one controller. A batch prompt mixed the source with the story and trusted the
+model's answer. V2 retains the static deployment, rapid binary interaction,
+local library and OpenRouter transport. It removes the economy, idle timers,
+ranks, slot machine, web expansion and mandatory end-of-round activities.
 
-## Privacy
+| Module | Responsibility |
+| --- | --- |
+| js/storage.js | One IndexedDB library snapshot containing books, concepts, validated queues, sessions and settings |
+| js/demo.js and js/starter.js | Offline materials, examples, reusable worlds and labeled benchmark fixtures |
+| js/learner.js | Evidence, difficulty, interleaving and review dates |
+| js/engine.js | Passage compiler, misconception extraction, deterministic specification, world composition, provider, verifier and feedback |
+| js/ui.js, js/art.js and js/report.js | Interaction, bounded background work, procedural SVG and local measures |
 
-There is no backend and no database. Your API key lives only in your
-browser's localStorage and is sent only to `openrouter.ai`. Lore you save
-stays in localStorage on that device. Totals (XP / level / streak) also
-persist locally.
+The compiler takes short passages incrementally, extracts one principle and
+an exact quote per passage, then asks for one likely misconception. Links
+resolve against known names. The application chooses truth, strategy, challenge
+and target. A model writes the situation. Lexical overlap catches close copies.
+A blind verifier sees the source, claim and up to four previous examples,
+without the requested answer. It must agree, find the case unambiguous and
+reject semantic repeats. The app attaches the supplied passage directly.
+A final call generates a clue and explanation. There are five calls for a new
+concept and three for an existing one. All responses pass local shape checks.
 
-## Clean architecture (separated concerns, 0 dependencies)
+One background worker aims for three fresh questions, with at most three
+jobs per refill and two attempts per job. HTTP errors pause generation.
+Save settings or retry from an empty queue to restart. Cached questions remain
+available. A first uncached source can take time. The current question stays
+visible when worlds change.
 
-- `index.html` — structure only, one screen at a time, large format, big buttons/text
-- `style.css` — mobile-first large format; desktop is a single `@media(min-width:640px)` enhancement
-- `js/game.js` — pure domain: scoring, streaks, levels, titles (no DOM, no network)
-- `js/cloze.js` — pure cloze logic: picks long, non-stopword, evenly spaced words to blank
-- `js/breakdown.js` — pure paragraph splitter: sentences into 1-2 sentence idea chunks
-- `js/variety.js` — pure variety: rotating case types, feedback phrases, streak milestones
-- `js/api.js` — adapter: OpenRouter chat + models + JSON parsing + web-researched expansion
-- `js/demo.js` — sample lore + offline demo questions
-- `js/ui.js` — DOM only: element lookup and rendering (no flow, no network)
-- `js/clicker.js` — pure gamification: coins, earned hints, idle rate, slot outcomes (tap-to-beat removed 2026-11-04)
-- `js/main.js` — orchestration only: setup → break/expand → play → cloze card
+## Interpreting the evidence
 
-## Gamification (pure, not just points)
+Three distinct unaided contexts contribute up to 45%, optional self-assessed
+retrieval 25% and delayed unaided success 30%. A miss removes retrieval
+and retention credit and favors a simpler, different scenario. A hint gives
+no new credit. Reviews follow 1, 3, 7, 14 and 30 day intervals after successful
+spaced practice. A repair is due after five minutes and can appear sooner.
+There is no lockout. Difficulty uses the last twelve new-context attempts,
+with 80% as a tunable starting hypothesis. These weights are heuristics.
 
-- **Coins 🪙:** +5 per correct answer, +1 per attempt, +10 for reading an
-  expansion, +3 for requesting an AI explanation.
-- **Hints 💡 are earned, never free:** 1 hint per 5 correct answers, or
-  buy one for 10 🪙. A hint shows the question's clue — useful, but never
-  the answer.
-- **Idle (silent):** unlocks at 10 answered questions, then pays 1 🪙 per
-  10s per 10 answered (20 answered = 2/tick, and so on). No label on the
-  play screen — coins just grow in the header.
-- **Slot bonus (silent):** every correct answer rolls a 3-symbol slot.
-  Three of a kind = +20 XP +10 🪙 jackpot, a pair = +10 XP +5 🪙,
-  otherwise +1 🪙. It shows as one line in the feedback, never a reel box.
-- **Stats:** header shows XP, coins, hints, level, streak, accuracy, and
-  total questions answered.
+Atlas reports return days since first visit in UTC, attempts per session
+(30 minutes of inactivity separates visits), unaided accuracy on delayed and
+new-context items, repeated errors on the same concept, elapsed time to first
+full evidence, mean successful job latency, rejected jobs including provider
+failures and total reported cost divided by currently retained concepts.
+A dash means missing data. Returns and repeated errors are proxies. The app
+cannot infer motivation or diagnose why a learner made a particular error.
+No longitudinal study has established improved retention.
 
-No framework, no build, no bundler to break.
+## Verification and limitations
+
+Run `node test.mjs` with Node 24. No packages required.
+For an OpenAI-compatible provider, set MODEL, ENDPOINT and optionally API_KEY
+in your environment and run `node benchmark.mjs`. Omit ENDPOINT for OpenRouter.
+Use SCHEMA=1 for structured output or QUICK=1 for a four-item smoke test.
+This sends examples to the provider and can cost money. The full benchmark
+runs blind judgments on 20 labeled claims and attempts four new scenarios.
+Review generated text for clarity, transfer, factual accuracy and helpful
+feedback. Acceptance alone does not establish quality.
+
+- The authored labels are provisional. Independent educator review is outstanding.
+- Model checks are fallible. Extracted relationships, scenario labels and
+  semantic similarity judgments can be incomplete. Explanations are not
+  independently checked. Small models can fail all attempts.
+- Text splitting can miss concepts, separate needed context or encounter
+  headings with little evidence. PDF and scanned book parsing are unsupported.
+- One browser tab per library is recommended. Snapshot writes and unbounded
+  history can be costly for large collections. There is no cloud sync.
+  Clearing site data removes local progress.
+
+### Local pilot
+
+I reviewed the four quick-test labels against the principles in js/starter.js.
+They cover a lunar hammer and feather (false), crumpled paper (true), lunar
+weight (true) and permanent footprints (false). No external reviewer was
+involved. These are also starter items, so this is a development check,
+not an independent evaluation.
+
+| Model | Correct judgments | Wrong | Rejected | Mean judgment time | First generation time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen2.5 1.5B Instruct | 2 | 2 | 0 | 12.7 s | 25.6 s |
+| SmolLM2 1.7B Instruct | 1 | 1 | 2 | 16.1 s | 35.9 s |
+
+Local GGUF Q4_K_M weights ran through a temporary node-llama-cpp 3.22.4
+adapter on two CPU threads, 2048-token context, seed 42, 180 output tokens,
+schema grammar, temperature 0 for verification and 0.6 for scenarios.
+Provider billing did not apply. Hardware and energy costs were not measured.
+Timing includes contention with browser checks and excludes loading weights.
+
+Both initial scenarios copied the principle and failed the quality checks.
+The revised generation prompt shows a format example. In a follow-up, Qwen's
+blind verifier accepted an off-topic meteorite claim. The new lexical relevance
+filter rejects this case before verification. It can reject valid analogies
+and miss unrelated claims that share keywords. These trials are too small to
+rank models or support unattended use. No paid provider was tested.
+
+SmolLM2's follow-up concerned a kitchen tool and was rejected by the new
+filter. Neither model produced a usable new item in the two free-fall
+attempts per model. End-to-end browser checks used a controlled API response
+to exercise successful generation, retries and persistence independently.

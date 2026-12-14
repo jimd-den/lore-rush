@@ -1,22 +1,114 @@
-// Demo only: canned questions for the Library Cat sample, so the loop can be felt with no key.
 export const SAMPLES = {
   cat: `Mira the library cat sleeps on the atlas stand every afternoon, guarding the map room from pigeons. She once chased a runaway bookmark across three floors and was promoted to Head of Shushing. The librarians leave her a saucer of milk by the globe, but never near the rare books, because last spring she knocked over an ink pot onto a first edition.`,
   moon: `In 1969, a crew of three flew to the Moon in a capsule smaller than a minivan. They left footprints that are still there because the Moon has no wind or rain to wash them away. One astronaut dropped a hammer and a feather together, and both hit the ground at the same time, because there is almost no air to slow the feather down.`,
   soup: `Chef Bao's soup wizard simmers broth for exactly 100 minutes, never 99, never 101. He stirs counterclockwise on Tuesdays and claims the noodles listen better that way. His secret ingredient is not magic at all, just toasted garlic, patience, and a pot older than the restaurant itself.`,
-};
+}
 
-export const DEMO_PARAGRAPH = `Photosynthesis is how plants make their own food. Leaves capture sunlight with chlorophyll, take in carbon dioxide from the air, and absorb water through their roots. The plant turns these into glucose for energy and releases oxygen as a byproduct. That oxygen is the same gas animals need to breathe.`;
+export const DEMO_PARAGRAPH = `Photosynthesis is how plants make their own food. Leaves capture sunlight with chlorophyll, take in carbon dioxide from the air, and absorb water through their roots. The plant turns these into glucose for energy and releases oxygen as a byproduct. That oxygen is the same gas animals need to breathe.`
 
-// Demo: each question is a silly USE-CASE SCENARIO of the paragraph below
-// (photosynthesis), dressed in the cat lore above. Lore is flavor, paragraph
-// decides the answer. The paragraph itself reappears at the end, as a cloze card.
-export const DEMO_QUESTIONS = [
-  { q: "Mira wants a plant to make food, so she parks it in sunlight, gives it air and water, and waits for it to cook up glucose. Sound plan?", a: true, why: "Sunlight + CO2 + water = glucose. Mira is basically a botanist now." , hint: "Think about what a plant needs, all together, not just one ingredient." },
-  { q: "Mira tells a seedling: skip the sunlight, just drink extra water and you'll photosynthesize fine.", a: false, why: "No sunlight, no photosynthesis. Water alone is just a bath." , hint: "What is the one input you cannot replace with more of another?" },
-  { q: "A librarian claims plants breathe out glucose and breathe in oxygen to make food.", a: false, why: "Backwards! Plants take in CO2 and release oxygen; glucose is the food they keep." , hint: "Which gas goes in, which gas comes out, and what stays inside as food?" },
-  { q: "Mira puts a plant by the globe, where chlorophyll in its leaves can catch sunlight.", a: true, why: "Chlorophyll is the sunlight-catcher. Globe placement is optional but stylish." , hint: "What part of the leaf catches the light?" },
-  { q: "Mira waters a plant's leaves and expects its roots to stay dry, since roots don't matter here.", a: false, why: "Roots absorb the water. Leaves catch light. Everyone has a job." , hint: "Which part of the plant is built to drink?" },
-  { q: "After photosynthesizing all afternoon, a plant has made glucose for energy and oxygen as a byproduct.", a: true, why: "Exactly the deal: food kept, oxygen shared with breathers like us." , hint: "What does the plant keep, and what does it let go?" },
-  { q: "Mira reasons: since animals need oxygen, plants must be making it on purpose for cats.", a: false, why: "Oxygen is a byproduct, not a gift service. Cats just benefit." , hint: "Is oxygen the plant's goal, or a side effect of making food?" },
-  { q: "A pigeon argues plants eat soil like animals eat dinner, so sunlight is irrelevant.", a: false, why: "Plants make their own food from sunlight, CO2 and water. Pigeons remain unreliable narrators." , hint: "Do plants eat like animals, or make food from light, air and water?" },
-];
+// Adapt the original material into a second self-contained offline sequence.
+const plantTopics = [
+  [
+    'Light capture',
+    'Leaves capture sunlight with chlorophyll',
+    'Water can replace light.',
+    'Which input supplies energy?',
+    [
+      [
+        'A seedling in a dark cupboard can make up for the missing light if Mira doubles its water.',
+        false,
+        'Water supplies material. It cannot supply the light energy the leaf needs to build sugar.',
+      ],
+      [
+        'In a sunny map room, chlorophyll gives a leaf a way to capture light energy.',
+        true,
+        'The green pigment absorbs light. The leaf can use that energy to build sugar.',
+      ],
+      [
+        'If all of a plant’s chlorophyll stops working, extra sunlight alone can keep its usual photosynthesis going.',
+        false,
+        'More light cannot fix the loss of the machinery that captures it.',
+      ],
+      [
+        'Two well-watered plants receive the same air. Covering one with an opaque box can change how much sugar it makes.',
+        true,
+        'The box removes light while leaving the ingredients available. A missing energy source can limit the whole reaction.',
+      ],
+    ],
+  ],
+  [
+    'Carbon and water',
+    'take in carbon dioxide from the air, and absorb water through their roots',
+    'A plant gets its food ready-made from the soil.',
+    'Follow the material into the leaf.',
+    [
+      [
+        'A tree can build some of its mass from a gas in the air.',
+        true,
+        'The carbon in carbon dioxide becomes part of the sugar the tree makes. Air can become wood.',
+      ],
+      [
+        'In a sunlit greenhouse, water alone supplies every ingredient a leaf needs to make glucose.',
+        false,
+        'Water contains no carbon. The plant also needs carbon dioxide.',
+      ],
+      [
+        'A gardener removes carbon dioxide from the air. Brighter light alone can replace that missing carbon.',
+        false,
+        'Light supplies energy, while carbon dioxide supplies matter. Those roles cannot be exchanged.',
+      ],
+      [
+        'A root can contribute to sugar production even when the root itself is in darkness.',
+        true,
+        'Roots supply water to leaves. Different parts of the plant do different jobs.',
+      ],
+    ],
+  ],
+  [
+    'Products of photosynthesis',
+    'The plant turns these into glucose for energy and releases oxygen as a byproduct.',
+    'Oxygen is the food the plant makes.',
+    'Separate the stored product from what escapes.',
+    [
+      [
+        'The oxygen a leaf releases during photosynthesis is the sugar it has made.',
+        false,
+        'Sugar and oxygen are different products. Glucose stores chemical energy.',
+      ],
+      [
+        'A byproduct of a plant making food can become part of an animal’s next breath.',
+        true,
+        'Photosynthesis releases oxygen. Animals use that oxygen in respiration.',
+      ],
+      [
+        'An aquatic plant releases oxygen in sunlight. The gas alone proves the plant is making food for nearby fish on purpose.',
+        false,
+        'A benefit to another organism is evidence of an effect. It cannot establish intent.',
+      ],
+      [
+        'A sealed garden could supply some oxygen to an animal while the leaves produce sugar.',
+        true,
+        'The two products arise together. Whether the supply is enough is a separate question.',
+      ],
+    ],
+  ],
+]
+export const plants = {
+  text: DEMO_PARAGRAPH,
+  concepts: plantTopics.map(([name, quote, trap], id) => ({
+    name,
+    id,
+    quote,
+    trap,
+    source: DEMO_PARAGRAPH,
+    rule: [
+      'Chlorophyll absorbs light energy for photosynthesis.',
+      'Plants take carbon dioxide from the air and absorb water through roots.',
+      'Photosynthesis produces glucose and releases oxygen.',
+    ][id],
+    links: [(id + 1) % 3],
+  })),
+  pool: plantTopics.flatMap(([, quote, , hint, items], id) =>
+    items.map(([q, a, why], i) => ({ id, q, a, why, hint, quote, level: i * 0.3, context: q })),
+  ),
+}

@@ -1,0 +1,75 @@
+export const day = 86400000
+export function mastery(s) {
+  if (!s) return 0
+  return Math.min(3, s.contexts.length) * 0.15 + (s.recalled ? 0.25 : 0) + (s.retained ? 0.3 : 0)
+}
+export function review(s, ok, now) {
+  if (!ok) return now + 5 * 60000
+  return now + day * [1, 3, 7, 14, 30][Math.min(4, s.intervals)]
+}
+export function record(book, q, given, hint, now = Date.now(), target = 80) {
+  const s = (book.states[q.id] ??= { contexts: [], seen: [], errors: 0, misses: 0, intervals: 0, start: now })
+  const correct = given === q.a,
+    ok = correct && !hint
+  const novel = !s.seen.includes(q.context)
+  const delayed = s.lastSuccess != null && now - s.lastSuccess >= day && now >= s.due
+  const recurrence = !correct && s.errors > 0
+  if (novel) s.seen.push(q.context)
+  if (ok) {
+    if (!s.contexts.includes(q.context)) s.contexts.push(q.context)
+    if (delayed) {
+      s.retained = true
+      s.intervals++
+    }
+    s.lastSuccess = now
+    s.misses = 0
+  } else {
+    if (!correct) {
+      s.errors++
+      s.misses++
+      s.recalled = false
+    }
+    s.lastSuccess = null
+    s.intervals = 0
+    s.retained = false
+  }
+  // A maintenance attempt should not reset a long interval, but allow a day without practice.
+  const due = review(s, ok, now)
+  s.due = ok && s.due > now && !s.repair ? Math.max(s.due, now + day) : due
+  s.repair = !ok
+  s.last = book.events.length
+  const prompt = ok && !s.recalled && book.events.length >= (book.nextPrompt ?? 2)
+  if (prompt) book.nextPrompt = book.events.length + (book.promptGap === 3 ? 4 : 3)
+  if (prompt) book.promptGap = book.nextPrompt - book.events.length
+  book.events.push({ id: q.id, now, correct, hint, novel, delayed, recurrence, prompt })
+  const first = book.events.filter((e) => e.novel).slice(-12)
+  const rate = first.filter((e) => e.correct && !e.hint).length / (first.length || 1)
+  book.level = Math.max(0, Math.min(1, book.level + 0.16 * (rate - target / 100) + (ok ? 0.025 : -0.09)))
+  mark(s, now)
+}
+export function mark(s, now = Date.now()) {
+  if (mastery(s) >= 0.99) s.learned ??= now
+}
+export function priority(book, id, now = Date.now()) {
+  const s = book.states[id]
+  if (!s) return 4
+  const gap = book.events.length - s.last
+  return (gap === 1 ? -8 : 0) + (s.due <= now ? 7 : s.repair ? 5 : 1) + Math.min(3, gap * 0.25) - mastery(s)
+}
+export function choose(book, pool, now = Date.now()) {
+  const score = (q) => {
+    const state = book.states[q.id]
+    const recent = book.recent.indexOf(q.q)
+    const target = state?.misses ? 0 : book.level
+    const repair = state?.repair && q.repairFor === state.last
+    const penalty = recent < 0 ? 0 : recent === 0 ? 100 : Math.max(0, 6 - recent * 0.32)
+    return (
+      priority(book, q.id, now) +
+      (repair ? 2 : 0) -
+      Math.abs(target - q.level) * 2 -
+      (state?.seen.includes(q.context) ? (state.due <= now ? 1 : 5) : 0) -
+      penalty
+    )
+  }
+  return pool.slice().sort((a, b) => score(b) - score(a))[0]
+}
