@@ -26,7 +26,7 @@ export function initial(legacy) {
       schema: false,
       vibrate: false,
       palette: 'Ivory',
-      model: legacy.getItem('lorerush:model') || 'qwen/qwen3-4b',
+      model: legacy.getItem('lorerush:model') || 'qwen/qwen3-14b',
       url: 'https://openrouter.ai/api/v1/chat/completions',
       temperature: 0.65,
       target: 80,
@@ -42,7 +42,12 @@ export async function openStore() {
   })
   const data = await new Promise((resolve, reject) => {
     const r = db.transaction('library').objectStore('library').get('state')
-    r.onsuccess = () => resolve(r.result ?? initial(localStorage))
+    r.onsuccess = () => {
+      const data = r.result ?? initial(localStorage)
+      // The shipped default named a model OpenRouter does not carry.
+      if (data.settings.model === 'qwen/qwen3-4b') data.settings.model = 'qwen/qwen3-14b'
+      resolve(data)
+    }
     r.onerror = () => reject(r.error)
   })
   return {

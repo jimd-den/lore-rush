@@ -42,7 +42,15 @@ export function passages(text) {
       rest = rest.slice(end).trim()
     }
   }
-  return result
+  // A heading or fragment alone gives the model nothing to extract from.
+  // Fold short pieces into their neighbours so every passage carries material.
+  const merged = []
+  for (const chunk of result) {
+    if (merged.length && (chunk.length < 60 || merged.at(-1).length < 60))
+      merged[merged.length - 1] += ' ' + chunk
+    else merged.push(chunk)
+  }
+  return merged
 }
 
 export function validate(value, shape) {
@@ -229,7 +237,12 @@ Example format for a different topic: {"context":"winter garden","q":"A gardener
 }
 
 export async function fill(book, world, ask) {
-  const chunks = (book.chunks ??= passages(book.text))
+  if (book.chunkVersion !== 2) {
+    book.chunks = passages(book.text)
+    book.chunkVersion = 2
+    book.cursor = book.concepts.length
+  }
+  const chunks = book.chunks
   const n = book.concepts.length
   const candidates = book.concepts.filter(
     (c) =>
@@ -243,10 +256,30 @@ export async function fill(book, world, ask) {
     return s?.repair && !book.pool.some((q) => q.id === c.id && q.world === world && q.repairFor === s.last)
   })
   if (repair) c = repair
-  else if (n < chunks.length && (!c || (book.pool.length >= n && book.serial % 2 === 1))) {
-    c = await compile(chunks[n], book.concepts.map((x) => x.name).slice(0, 32), ask)
-    c.id = n
-    book.concepts.push(c)
+  else if (
+    book.cursor < chunks.length &&
+    (!c || (book.pool.length >= n && book.serial % 2 === 1))
+  ) {
+    // A passage the model cannot ground a principle in must not block the
+    // source forever: skip it and try the next. Transport errors still throw.
+    let lastError, compiled
+    for (let tries = 0; tries < 3 && book.cursor < chunks.length && !compiled; tries++) {
+      try {
+        compiled = await compile(
+          chunks[book.cursor],
+          book.concepts.map((x) => x.name).slice(0, 32),
+          ask,
+        )
+        compiled.id = book.concepts.length
+        book.concepts.push(compiled)
+      } catch (e) {
+        if (!/Untraceable|Malformed|Missing model/.test(e.message)) throw e
+        lastError = e
+      }
+      book.cursor++
+    }
+    if (compiled) c = compiled
+    else if (!c && lastError) throw lastError
   }
   c ??= book.concepts[book.serial % n]
   if (!c) throw Error('No material')

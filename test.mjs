@@ -210,3 +210,41 @@ test('an unrelated scenario cannot pass even if the model endorses it', async ()
     /No shared topic/,
   )
 })
+test('a heading alone is never sent as the whole passage', () => {
+  const body =
+    'Electron apps run a main process and renderer processes. The renderer displays web content in a BrowserWindow. Node integration must stay off for remote content.'
+  const chunks = passages('Electron\n\n' + body)
+  assert.ok(chunks.length >= 1)
+  assert.ok(chunks[0].includes('main process'))
+  assert.ok(chunks.every((c) => c.length >= 60 || chunks.length === 1))
+})
+test('an ungroundable passage is skipped, not retried forever', async () => {
+  const text =
+    'Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu.\n\n' +
+    'Zebra mussels filter up to one liter of water per day. Their sharp shells clog intake pipes at power plants.'
+  const b = book('Mussels', text)
+  let compiles = 0
+  const ask = async (task, input, shape) => {
+    if ('quote' in shape) {
+      compiles++
+      if (!input.source.includes('Zebra')) return { name: 'x', rule: 'y', conditions: 'z', quote: 'not in source at all', related: '-' }
+      return {
+        name: 'Filtration',
+        rule: 'A zebra mussel filters up to one liter daily.',
+        conditions: 'In water',
+        quote: 'Zebra mussels filter up to one liter of water per day',
+        related: '-',
+      }
+    }
+    if ('trap' in shape) return { trap: 'Mussels barely filter.' }
+    if ('q' in shape)
+      return { context: 'harbor', q: 'A zebra mussel in a harbor tank filters far less than a liter of water in a day.' }
+    if ('answer' in shape) return { answer: false, clear: true, duplicate: false }
+    if ('hint' in shape) return { hint: 'Think volume.', why: 'It filters a liter daily. Colonies add up.' }
+    throw Error('unexpected shape')
+  }
+  const q = await fill(b, '', ask)
+  assert.ok(compiles >= 2)
+  assert.match(q.q, /zebra mussel/i)
+  assert.equal(b.concepts.length, 1)
+})

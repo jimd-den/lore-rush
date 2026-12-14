@@ -119,11 +119,7 @@ export function mount({ data, save }) {
       return
     }
     if (!page && !b.current) render()
-    else if (failure) {
-      $('status').textContent = failure
-      clearTimeout(timer)
-      timer = setTimeout(() => ($('status').textContent = ''), 5000)
-    }
+    $('status').textContent = failure
     if (retry && budget > 1 && fresh.length < 2) prefetch(budget - 1)
   }
   function advance() {
