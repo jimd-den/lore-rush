@@ -56,17 +56,49 @@ export function passages(text) {
 }
 
 export function validate(value, shape) {
-  if (
-    !value ||
-    Object.keys(value).length !== Object.keys(shape).length ||
-    !Object.entries(shape).every(
-      ([k, type]) =>
-        typeof value[k] === type && (type !== 'string' || (value[k].trim().length && value[k].length <= 600)),
-    )
-  )
-    throw Error('Malformed model output')
+  const problems = []
+  if (!value || typeof value !== 'object' || Array.isArray(value)) problems.push('expected one JSON object')
+  else {
+    for (const [k, type] of Object.entries(shape)) {
+      const field = value[k]
+      if (
+        !Object.hasOwn(value, k) ||
+        typeof field !== type ||
+        (type === 'string' && (!field.trim() || field.length > 600))
+      )
+        problems.push(
+          k +
+            ' must be ' +
+            (type === 'boolean' ? 'true or false without quotes' : 'a nonempty string up to 600 characters'),
+        )
+    }
+    if (Object.keys(value).some((k) => !Object.hasOwn(shape, k))) problems.push('remove extra fields')
+  }
+  if (problems.length) throw Error('Malformed model output — ' + problems.join(', '))
   return value
 }
+
+// A provider failure must never train the case memory or invalidate a draft.
+export class ProviderError extends Error {}
+function completion(data, shape) {
+  if (data?.error) throw Error('Provider returned an error — check model access and quota')
+  const choice = data?.choices?.[0]
+  const message = choice?.message
+  if (choice?.finish_reason === 'content_filter' || message?.refusal)
+    throw Error('Model declined the request')
+  if (choice?.finish_reason === 'length') throw Error('Model ran out of output budget')
+  if (choice?.finish_reason === 'error') throw Error('Provider failed during generation')
+  let raw = message?.content
+  if (Array.isArray(raw)) raw = raw.map((part) => (part?.type === 'text' ? part.text : '')).join('')
+  if (raw && typeof raw === 'object') return validate(raw, shape)
+  if (typeof raw !== 'string' || !raw.trim()) {
+    const fallback = message?.reasoning
+    raw = typeof fallback === 'string' && fallback.match(/\{[^{}]*\}\s*$/)?.[0]
+    if (!raw) throw Error('Missing model output')
+  }
+  return validate(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')), shape)
+}
+
 export function provider(settings, key, metrics, send = fetch, session) {
   const { url, model, schema, temperature } = settings
   return async (task, input, shape, creative = false, history = []) => {
@@ -122,34 +154,34 @@ export function provider(settings, key, metrics, send = fetch, session) {
         })
         if (!res.ok) throw Error('Provider HTTP ' + res.status)
         const data = await res.json()
-        if (typeof data.usage?.cost === 'number') {
+        if (typeof data?.usage?.cost === 'number') {
           metrics.cost += data.usage.cost
           metrics.priced++
           exchange.cost = data.usage.cost
         }
-        const choice = data.choices?.[0]
-        let raw = choice?.message?.content
-        if (typeof raw !== 'string' || !raw.trim()) {
-          // Some reasoning models leave content empty and put the answer in
-          // the reasoning field; recover the JSON object from there if present.
-          const thought = choice?.message?.reasoning
-          const json = typeof thought === 'string' && thought.match(/\{[\s\S]*\}/)?.[0]
-          if (json) raw = json
-          else if (choice?.finish_reason === 'length') throw Error('Model ran out of output budget')
-          else throw Error('Missing model output')
-        }
-        const reply = validate(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')), shape)
+        const reply = completion(data, shape)
         exchange.reply = reply
         return reply
       } catch (e) {
-        const reason = e instanceof SyntaxError ? 'Invalid JSON response' : e.message
+        const reason =
+          e instanceof SyntaxError
+            ? 'Invalid JSON response'
+            : e?.name === 'TimeoutError'
+              ? 'Provider timed out'
+              : e instanceof TypeError
+                ? 'Provider connection failed'
+                : e?.message || 'Unexpected provider failure'
         exchange.error = reason
         const retryable =
           e instanceof SyntaxError ||
           /Missing model output|ran out of output budget|Malformed model output|Provider HTTP (429|5\d\d)/.test(
             reason,
           )
-        if (!retryable || step >= 2) throw e
+        if (!retryable || step >= 2) throw new ProviderError(reason)
+        if (reason.startsWith('Provider HTTP')) {
+          await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** step))
+          continue
+        }
         messages.push({
           role: 'user',
           content:
@@ -192,15 +224,18 @@ export function rejectionGuidance(message) {
   }
   return known[message] || message
 }
-export async function compile(source, previous, ask, feedback) {
-  const c = await ask(
-    'Extract one distinct atomic principle. Include conditions and exceptions, an exact source quote and the closest related previous name or "-" if none.' +
-      (feedback ? ' A previous attempt was rejected: ' + feedback + '.' : ''),
-    { source, previous },
-    { name: string, rule: string, conditions: string, quote: string, related: string },
-    0.1,
-  )
+export async function compile(source, previous, ask, feedback, checkpoint = {}) {
+  const c =
+    checkpoint.principle ??
+    (await ask(
+      'Extract one distinct atomic principle. Include conditions and exceptions, an exact source quote and the closest related previous name or "-" if none.' +
+        (feedback ? ' A previous attempt was rejected: ' + feedback + '.' : ''),
+      { source, previous },
+      { name: string, rule: string, conditions: string, quote: string, related: string },
+      0.1,
+    ))
   if (c.quote.length < 8 || !source.includes(c.quote)) throw Error('Untraceable principle')
+  checkpoint.principle = c
   const { trap } = await ask(
     'Give one likely misconception contradicting this rule.',
     { source, rule: c.rule },
@@ -341,7 +376,7 @@ async function develop(session, ask) {
   await step(
     'experiment',
     'Practical test',
-    'What practical decision would expose that assumption? Name an actor and an action with observable stakes. Use a specific resource or conflict from the world if supplied. Do not assume an outcome. Keep each field under 20 words.',
+    'What practical decision would expose that assumption? Name an actor and an action with observable stakes. Use a specific resource or conflict from the world if supplied. Use a decision the rule can settle. For definitions, classify an example using stated facts. Never guess a character’s response. Keep each field under 20 words.',
     {
       principle,
       ...plan.assumption,
@@ -360,7 +395,7 @@ async function develop(session, ask) {
   await step(
     'controls',
     'Conditions',
-    'What conditions make the outcome decidable? variable names the factor being compared. State the essential controls and one change that would alter the prediction. Use only the evidence. Keep each field under 20 words.',
+    'What conditions make the outcome decidable? variable names the factor being compared. State observable starting facts and one changed input that alters the answer. Keep the rule fixed. Do not state the conclusion as a condition. Use only the evidence. Keep each field under 20 words.',
     { passage, conditions, ...plan.experiment },
     controlsShape,
   )
@@ -439,6 +474,7 @@ export async function generate(book, c, world, ask, rejection, session = seminar
   try {
     return await buildCase(book, c, world, ask, rejection, session)
   } catch (e) {
+    if (e instanceof ProviderError) throw e
     if (e.name === 'Error' && !/HTTP|configuration changed|Missing model|Malformed model/.test(e.message)) {
       rememberFailure(book, c, world, session, e.message)
     }
@@ -535,24 +571,27 @@ async function buildCase(book, c, world, ask, rejection, session) {
   const prediction = spec.answer ? contract.correct : contract.incorrect
   const prompt = (session.prompt ??=
     'Invent a short rendering of this verified scenario. Preserve every essential condition. scene describes the actor taking action, claim paraphrases the selected prediction without changing its meaning. Two declarative sentences, 240 characters total. Name world details. No quizzes or definitions. context is a two-word setting.' +
-    (rejection ? ' A previous attempt was rejected: ' + rejection : ''))
+    (rejection && !session.revision ? ' A previous attempt was rejected: ' + rejection : ''))
   const voice = session.styles.question ? { writingStyle: session.styles.question } : {}
   const fixed = session.fixedScene
-  const draft = fixed
-    ? { ...fixed, claim: prediction }
-    : await ask(
-        prompt,
-        {
-          ...voice,
-          world: brief.world,
-          previousScene: brief.previousScene,
-          plan: structuredClone(plan),
-          prediction,
-        },
-        { scene: string, claim: string, context: string },
-        true,
-        session.history.slice(),
-      )
+  const draft =
+    session.pendingDraft ??
+    (fixed
+      ? { ...fixed, claim: prediction }
+      : await ask(
+          prompt,
+          {
+            ...voice,
+            world: brief.world,
+            previousScene: brief.previousScene,
+            plan: structuredClone(plan),
+            prediction,
+          },
+          { scene: string, claim: string, context: string },
+          true,
+          session.history.slice(),
+        ))
+  delete session.pendingDraft
   const scene = draft.scene.trim()
   const claim = draft.claim.trim()
   const q = scene + (/[.!?]$/.test(scene) ? ' ' : '. ') + claim
@@ -683,6 +722,10 @@ async function buildCase(book, c, world, ask, rejection, session) {
       world,
     }
   } catch (error) {
+    if (error instanceof ProviderError) {
+      session.pendingDraft = draft
+      throw error
+    }
     if (error.message === 'Insufficient evidence or duplicate') error.part = 'controls'
     if (error.message === 'Unclear or repeated claim') error.part = 'experiment'
     if (!error.message.includes('HTTP')) challenge(session, draft, error)
@@ -766,13 +809,16 @@ export async function fill(book, world, ask, feedback, session = seminar()) {
           book.concepts.map((x) => x.name).slice(0, 32),
           ask,
           feedback,
+          (session.compilation ??= {}),
         )
         compiled.id = book.concepts.length
         book.concepts.push(compiled)
       } catch (e) {
+        if (e instanceof ProviderError) throw e
         if (!/Untraceable|Malformed|Missing model/.test(e.message)) throw e
         lastError = e
       }
+      delete session.compilation
       book.cursor++
     }
     if (compiled) c = compiled

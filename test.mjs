@@ -1042,3 +1042,184 @@ test('a failed step retries itself with the reason, keeping earlier work', async
   const denied = provider(settings, '', metrics, async () => ({ ok: false, status: 401 }))
   await assert.rejects(denied('task', {}, { trap: 'string' }), /Provider HTTP 401/)
 })
+
+import { ProviderError } from './js/engine.js'
+test('half-carrot case reframes unsupported behavior as classification before drafting', async () => {
+  const s = prepared()
+  s.brief.passage = 'A quantum is the smallest discrete unit allowed in an exchange.'
+  s.plan.experiment = {
+    actor: 'Clerk',
+    setting: 'Market',
+    decision: 'Predict payment acceptance',
+    action: 'Offer a half-carrot.',
+  }
+  const rejected = {
+    first: 'The seller accepts.',
+    second: 'The seller refuses.',
+    change: 'If it is not discrete, the prediction changes.',
+    result: 'The seller refuses.',
+  }
+  await assert.rejects(
+    resolveContract(
+      s,
+      async (task) =>
+        task.startsWith('Propose')
+          ? rejected
+          : { firstTrue: false, secondTrue: false, decidable: false, changeWorks: false },
+      () => {},
+    ),
+    /Neither outcome/,
+  )
+  assert.equal(s.plan.experiment, undefined)
+  assert.equal(s.plan.controls, undefined)
+  assert.equal(s.revision.previous.first, rejected.first)
+  assert.match(s.revision.objection, /classify/)
+  assert.equal(s.spec.answer, undefined)
+  s.plan.experiment = {
+    actor: 'Clerk',
+    setting: 'Market',
+    decision: 'Choose a ledger entry',
+    action: 'Classify a half-carrot transfer.',
+  }
+  s.plan.controls = {
+    variable: 'Minimum transfer',
+    required: 'Only multiples of half a carrot can be transferred.',
+  }
+  const corrected = {
+    first: 'Half a carrot is one quantum.',
+    second: 'Half a carrot is two quanta.',
+    change: 'Allow multiples of a quarter carrot.',
+    result: 'Half a carrot is two quanta.',
+  }
+  const contract = await resolveContract(
+    s,
+    async (task, input) => {
+      if (task.startsWith('Propose')) return corrected
+      assert.equal(input.scene.action, s.plan.experiment.action)
+      assert.equal(input.repair, undefined)
+      return checked
+    },
+    () => {},
+  )
+  assert.equal(contract.correct, corrected.first)
+})
+test('repeated unsupported change replaces the action instead of looping', async () => {
+  const s = prepared()
+  const run = () =>
+    resolveContract(
+      s,
+      async (task) => (task.startsWith('Check both') ? { ...checked, changeWorks: false } : pair),
+      () => {},
+    )
+  await assert.rejects(run(), /Change one decisive/)
+  assert.ok(s.plan.experiment)
+  await assert.rejects(run(), /new action/)
+  assert.equal(s.plan.experiment, undefined)
+})
+test('invalid judge fields get precise feedback and preserve the pair without poisoning memory', async () => {
+  const b = practice(),
+    s = seminar(),
+    requests = []
+  const judge = provider(
+    {},
+    '',
+    { calls: 0, ms: 0 },
+    async (_, o) => {
+      requests.push(JSON.parse(o.body))
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [{ message: { content: JSON.stringify({ ...checked, decidable: 'false' }) } }],
+        }),
+      }
+    },
+    s,
+  )
+  const run = () =>
+    generate(
+      b,
+      b.concepts[0],
+      '',
+      async (task, ...args) => (task.startsWith('Check both') ? judge(task, ...args) : planning(task)),
+      '',
+      s,
+    )
+  await assert.rejects(
+    run(),
+    (e) => e instanceof ProviderError && /decidable must be true or false/.test(e.message),
+  )
+  assert.equal(requests.length, 3)
+  assert.match(requests[1].messages.at(-1).content, /decidable must/)
+  assert.deepEqual(s.pair, pair)
+  assert.equal(b.failures, undefined)
+  assert.equal(s.spec.answer, undefined)
+})
+test('provider failure during compilation keeps passage and successful extraction for Retry step', async () => {
+  const source = 'An exchange allows only whole units.'
+  const b = book('Units', source),
+    s = seminar()
+  let extracted = 0,
+    bad = true
+  const run = () =>
+    fill(
+      b,
+      '',
+      async (task) => {
+        if (task.startsWith('Extract')) {
+          extracted++
+          return { quote: source, rule: source, name: 'Unit' }
+        }
+        if (task.startsWith('Give one likely')) {
+          if (bad) throw new ProviderError('Missing model output')
+          return { trap: 'Fractions are allowed' }
+        }
+        throw new ProviderError('stop after compilation')
+      },
+      '',
+      s,
+    )
+  await assert.rejects(run(), /Missing model/)
+  assert.equal(b.cursor, 0)
+  bad = false
+  await assert.rejects(run(), /stop after compilation/)
+  assert.equal(extracted, 1)
+  assert.equal(b.cursor, 1)
+  assert.equal(b.concepts.length, 1)
+})
+test('provider handles text blocks, refusals, null envelopes and truncation explicitly', async () => {
+  const ask = (message) =>
+    provider({}, '', { calls: 0, ms: 0 }, async () => ({ ok: true, json: async () => message }))(
+      'task',
+      {},
+      { answer: 'boolean' },
+    )
+  assert.deepEqual(
+    await ask({ choices: [{ message: { content: [{ type: 'text', text: '{"answer":false}' }] } }] }),
+    { answer: false },
+  )
+  await assert.rejects(ask(null), /Missing model output/)
+  await assert.rejects(ask({ choices: [{ message: { refusal: 'no' } }] }), /declined/)
+  await assert.rejects(
+    ask({ choices: [{ finish_reason: 'length', message: { content: '{"answer":true}' } }] }),
+    /budget/,
+  )
+})
+test('both true replaces predictions, missing conditions reopen controls', async () => {
+  for (const both of [true, false]) {
+    const s = prepared()
+    const run = () =>
+      resolveContract(
+        s,
+        async (task) =>
+          task.startsWith('Check both') ? { ...checked, secondTrue: both, decidable: false } : pair,
+        () => {},
+      )
+    await assert.rejects(run(), both ? /Both can hold/ : /starting conditions/)
+    assert.ok(s.plan.experiment)
+    assert.equal(!!s.plan.controls, both)
+    assert.match(s.pairRepair.reason, /pair judge ruled/)
+    s.plan.controls = controls
+    await assert.rejects(run(), /Replace the decision/)
+    assert.equal(s.plan.experiment, undefined)
+  }
+})

@@ -132,6 +132,11 @@ A fresh call sees the evidence and alternatives without the intended answer.
 It must endorse exactly one prediction and the changed outcome. Only then
 does JavaScript pick which side to display using the case ordinal.
 
+When neither prediction follows, the next round replaces the decision and
+action. For example, a definition can classify a transfer under specified
+rules but cannot determine whether a seller accepts it. If both predictions
+hold, rewrite them as opposites. If only the starting facts are incomplete,
+clarify them. A second failed repair triggers a new scenario.
 If only the changed condition fails, keep the predictions and retry the
 change and result, then check everything again. Missing controls reopen
 planning. If the rendered verdict disagrees, restore the selected prediction
@@ -162,8 +167,13 @@ an existing concept on Deep or seven on Fast. Analogy mapping can add one call. 
 
 One background worker aims for three fresh questions, with at most three
 jobs per refill and three rounds per job. Revisions and skipped source
-fragments can increase cost. HTTP errors pause generation. Retry on the
-status strip, save settings or move to the next inquiry to restart. Cached questions remain
+fragments can increase cost. Malformed output gets up to two corrections at the
+same step. HTTP 429 and 5xx responses get two delayed retries. Refusals,
+connection failures and exhausted retries pause the job. The seminar shows
+the stage, field errors and earlier checks. Use **Retry step** to resume
+the in-memory session or **Retry** for a new job. Some checks may rerun.
+A reload retains the saved discussion and clears the resumable job.
+Provider failures do not skip passages or populate case failure memory. Cached questions remain
 available. A first uncached source can take time. The current question stays
 visible when worlds change.
 

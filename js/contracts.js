@@ -1,7 +1,7 @@
 // Keep the author, intended answer and review history out of this call.
 export function judgePair(ask, source, { scene, first, second, change, result }) {
   return ask(
-    'Check both predictions under the original scene using source alone. Mark each true or false. decidable requires all essential conditions and incompatible outcomes. changeWorks requires that changing only the stated condition makes result follow and changes the original outcome. Reject unsupported assumptions.',
+    'Check both predictions under the original scene using the source rule applied to the stated scene facts. For definitions judge whether the example qualifies. Never infer personal choices from a definition. Mark each true or false. decidable requires all essential conditions and incompatible outcomes. changeWorks requires that one changed input makes a different result follow by the same rule. A changed classification counts. Reject changes that assume the conclusion. Reject unsupported assumptions.',
     { source, scene, first, second, change, result },
     { firstTrue: 'boolean', secondTrue: 'boolean', decidable: 'boolean', changeWorks: 'boolean' },
   )
@@ -45,7 +45,8 @@ export function memory(book, c, world, spec) {
 export function rememberFailure(book, c, world, session, reason) {
   const failures = (book.failures ??= [])
   const plan = session.plan
-  const attempt = session.revision?.previous?.scene || plan?.experiment?.action || ''
+  const attempt =
+    session.revision?.previous?.scene || session.revision?.previous?.action || plan?.experiment?.action || ''
   failures.push({
     id: c.id,
     world,
@@ -122,7 +123,7 @@ export async function resolveContract(session, ask, log) {
     session.pair = { first, second, change: revised.change, result: revised.result }
   }
   const pair = (session.pair ??= await ask(
-    'Propose two incompatible observable outcomes for this same action. One follows from the evidence and one follows from the mistaken belief. Do not label their truth. State one changed condition and the new outcome it causes. Each field under 16 words.',
+    'Propose two incompatible answers about ONE observable consequence or classification. For definitions test whether a concrete example qualifies. Avoid guessing what a character will choose. One follows from the evidence and one follows from the mistaken belief. Do not label their truth. Change one concrete input, keeping the rule fixed. Give the new answer. Never use the conclusion as the input. Each field under 16 words.',
     { source: brief.passage, case: base, belief: plan.assumption.belief, repair: session.pairRepair },
     { first: 'string', second: 'string', change: 'string', result: 'string' },
     0.2,
@@ -130,14 +131,31 @@ export async function resolveContract(session, ask, log) {
   log('Predictions', 'A · ' + pair.first + '\nB · ' + pair.second)
   log('Counterfactual', pair.change + ' → ' + pair.result)
   function retry(reason, part) {
+    if (part === 'change' && session.pairRepair?.part === 'change') {
+      part = 'experiment'
+      reason +=
+        ' The changed condition still fails. Choose a new action with a source-supported boundary case.'
+    }
+    // The full verdict remains in Pair check. Lead with the repair in the compact status.
+    const detail = reason.replace(/^The pair judge ruled: [^.]+\. /, '')
     session.pairRepair = { reason, part, previous: pair }
     delete session.pair
+    if (part === 'experiment') {
+      session.revision = { previous: { ...base, ...pair }, objection: reason }
+      delete plan.experiment
+      delete plan.controls
+      delete session.pairRepair
+      delete session.fixedScene
+      delete session.prompt
+      session.history = []
+      delete spec.answer
+    }
     if (part === 'controls') {
       session.revision = { previous: base, objection: reason }
       delete plan.controls
     }
-    log('Repair', reason)
-    throw Error(reason)
+    log('Repair', detail)
+    throw Error(detail)
   }
   if ([pair.first, pair.second].some(invalid) || normalize(pair.first) === normalize(pair.second))
     retry('Offer two different outcomes for the same action. Keep the setting and controls.')
@@ -171,10 +189,23 @@ export async function resolveContract(session, ask, log) {
     ', changed outcome supported ' +
     judgment.changeWorks +
     '. '
+  const neither = !judgment.firstTrue && !judgment.secondTrue
+  const ambiguous = !judgment.decidable || judgment.firstTrue === judgment.secondTrue
+  if (
+    ambiguous &&
+    (neither || session.pairRepair?.part === 'controls' || session.pairRepair?.part === 'predictions')
+  ) {
+    retry(
+      verdicts +
+        (neither ? 'Neither outcome was supported. ' : 'The revised task is still ambiguous. ') +
+        'Replace the decision and action. Apply the source rule to explicit facts. For a definition, give observable criteria and classify an example. Do not predict a personal choice.',
+      'experiment',
+    )
+  }
+  if (judgment.firstTrue && judgment.secondTrue)
+    retry(verdicts + 'Both can hold. Give mutually exclusive answers to one question.', 'predictions')
   if (!judgment.decidable)
-    retry(verdicts + 'Clarify the controls that make these alternatives decidable.', 'controls')
-  if (judgment.firstTrue === judgment.secondTrue)
-    retry(verdicts + 'Exactly one prediction must follow. Replace the competing predictions.')
+    retry(verdicts + 'Specify the missing starting conditions without assuming the outcome.', 'controls')
   const key = classify(judgment)
   if (!key || normalize(pair.result) === normalize(judgment.firstTrue ? pair.first : pair.second))
     retry(verdicts + 'Change one decisive condition so the supported outcome changes.', 'change')

@@ -2,7 +2,16 @@ import { bindTheme } from './theme.js'
 import { styles, matchesStyle, bindStyles } from './styles.js'
 import { book } from './storage.js'
 import { record, mark, choose, mastery, counts } from './learner.js'
-import { compose, provider, fill, rejectionGuidance, seminar, note, snapshot } from './engine.js'
+import {
+  ProviderError,
+  compose,
+  provider,
+  fill,
+  rejectionGuidance,
+  seminar,
+  note,
+  snapshot,
+} from './engine.js'
 import { engraving, constellation } from './art.js'
 import { report } from './report.js'
 
@@ -243,6 +252,7 @@ export function mount({ data, save }) {
           const resume = pausedJob
           pausedJob = undefined
           failure = ''
+          if (!b.current) render()
           showStatus()
           prefetch(3, resume)
         }
@@ -292,7 +302,11 @@ export function mount({ data, save }) {
       m.attempts++
       attemptNo = attempt + 1
       stage = 'starting'
-      note(session, resume && attempt === 0 ? 'Retry step' : 'Round ' + attemptNo, feedback || 'Preparing the case')
+      note(
+        session,
+        resume && attempt === 0 ? 'Retry step' : 'Round ' + attemptNo,
+        feedback || 'Preparing the case',
+      )
       showStatus()
 
       try {
@@ -324,15 +338,16 @@ export function mount({ data, save }) {
         break
       } catch (e) {
         if (version !== epoch) break
-        note(session, attempt === 2 || e.message.includes('HTTP') ? 'Paused' : 'Needs revision', e.message)
+        const pause = attempt === 2 || e instanceof ProviderError || e.message.includes('HTTP')
+        note(session, pause ? 'Paused' : 'Needs revision', e.message)
         m.invalid++
         console.warn(e)
         // Feed the rejection back: the next attempt hears why this one failed.
-        feedback = rejectionGuidance(e.message)
-        if (attempt === 2 || e.message.includes('HTTP')) {
+        feedback = e instanceof ProviderError ? '' : rejectionGuidance(e.message)
+        if (pause) {
           // Name the real reason: a quality reject (verdict mismatch, unclear
           // claim) is not a dead model, and questions already pooled still work.
-          failure = 'Generation paused: ' + e.message + '.'
+          failure = 'Paused while ' + stage + ' — ' + e.message.replace(/\.$/, '') + '.'
           retry = false
           break
         }
@@ -398,7 +413,9 @@ export function mount({ data, save }) {
         '</h2><p>' +
         (!ready()
           ? 'Connect a model in Settings to generate inquiries from this source.'
-          : failure || 'Preparing a verified inquiry…') +
+          : failure
+            ? 'Generation paused. See the seminar for details.'
+            : 'Preparing a verified inquiry…') +
         '</p>'
       actions.innerHTML =
         '<button id="setup" class="solid">Settings</button> <button id="back">Archive</button>' +
@@ -538,14 +555,14 @@ export function mount({ data, save }) {
             failure = ''
             data.worlds[i].active = el.checked
             epoch++
-      pausedJob = undefined
+            pausedJob = undefined
             save()
           }),
       )
   }
   function select(i) {
     epoch++
-      pausedJob = undefined
+    pausedJob = undefined
     failure = ''
     data.active = i
     b = data.books[i]
@@ -576,7 +593,7 @@ export function mount({ data, save }) {
     failure = ''
     data.worlds.push({ ...Object.fromEntries(new FormData(e.target)), active: true })
     epoch++
-      pausedJob = undefined
+    pausedJob = undefined
     e.target.reset()
     render()
   }
@@ -653,7 +670,7 @@ export function mount({ data, save }) {
     sessionStorage.setItem('lr-url', cfg.url)
     sessionStorage.setItem('lr-key', form.key.value.trim())
     epoch++
-      pausedJob = undefined
+    pausedJob = undefined
     failure = ''
     dialog.close()
     go(page)
