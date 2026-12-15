@@ -81,7 +81,6 @@ export function provider(settings, key, metrics, send = fetch, session) {
           },
         }
       : undefined
-    const start = Date.now()
     const heat = typeof creative === 'number' ? creative : creative ? (temperature ?? 0.7) : 0
     const messages = [
       {
@@ -97,51 +96,69 @@ export function provider(settings, key, metrics, send = fetch, session) {
       { role: 'user', content: JSON.stringify(input) },
       ...history,
     ]
-    const exchange = { messages, heat }
-    session?.exchanges.push(exchange)
-    metrics.calls++
-    try {
-      const res = await send(url, {
-        method: 'POST',
-        signal: AbortSignal.timeout(120000),
-        headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
-        body: JSON.stringify({
-          model,
-          // Reasoning models spend output budget thinking before they answer;
-          // 512 starved them into returning no content at all. Billed on use.
-          max_tokens: 2048,
-          response_format: format,
-          temperature: heat,
-          messages,
-        }),
-      })
-      if (!res.ok) throw Error('Provider HTTP ' + res.status)
-      const data = await res.json()
-      if (typeof data.usage?.cost === 'number') {
-        metrics.cost += data.usage.cost
-        metrics.priced++
-        exchange.cost = data.usage.cost
+    // Retry the failed step itself, with the reason fed back, instead of
+    // discarding every earlier call in the pipeline and starting over.
+    for (let step = 0; ; step++) {
+      const start = Date.now()
+      const exchange = { messages: [...messages], heat }
+      session?.exchanges.push(exchange)
+      metrics.calls++
+      try {
+        const res = await send(url, {
+          method: 'POST',
+          signal: AbortSignal.timeout(120000),
+          headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
+          body: JSON.stringify({
+            model,
+            // Reasoning models spend output budget thinking before they answer;
+            // 512 starved them into returning no content at all. Billed on use.
+            max_tokens: 2048,
+            response_format: format,
+            temperature: heat,
+            messages,
+          }),
+        })
+        if (!res.ok) throw Error('Provider HTTP ' + res.status)
+        const data = await res.json()
+        if (typeof data.usage?.cost === 'number') {
+          metrics.cost += data.usage.cost
+          metrics.priced++
+          exchange.cost = data.usage.cost
+        }
+        const choice = data.choices?.[0]
+        let raw = choice?.message?.content
+        if (typeof raw !== 'string' || !raw.trim()) {
+          // Some reasoning models leave content empty and put the answer in
+          // the reasoning field; recover the JSON object from there if present.
+          const thought = choice?.message?.reasoning
+          const json = typeof thought === 'string' && thought.match(/\{[\s\S]*\}/)?.[0]
+          if (json) raw = json
+          else if (choice?.finish_reason === 'length') throw Error('Model ran out of output budget')
+          else throw Error('Missing model output')
+        }
+        const reply = validate(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')), shape)
+        exchange.reply = reply
+        return reply
+      } catch (e) {
+        const reason = e instanceof SyntaxError ? 'Invalid JSON response' : e.message
+        exchange.error = reason
+        const retryable =
+          e instanceof SyntaxError ||
+          /Missing model output|ran out of output budget|Malformed model output|Provider HTTP (429|5\d\d)/.test(
+            reason,
+          )
+        if (!retryable || step >= 2) throw e
+        messages.push({
+          role: 'user',
+          content:
+            'Your previous reply failed: ' +
+            rejectionGuidance(reason) +
+            '. Reply again with only the JSON fields requested.',
+        })
+      } finally {
+        exchange.ms = Date.now() - start
+        metrics.ms += exchange.ms
       }
-      const choice = data.choices?.[0]
-      let raw = choice?.message?.content
-      if (typeof raw !== 'string' || !raw.trim()) {
-        // Some reasoning models leave content empty and put the answer in
-        // the reasoning field; recover the JSON object from there if present.
-        const thought = choice?.message?.reasoning
-        const json = typeof thought === 'string' && thought.match(/\{[\s\S]*\}/)?.[0]
-        if (json) raw = json
-        else if (choice?.finish_reason === 'length') throw Error('Model ran out of output budget')
-        else throw Error('Missing model output')
-      }
-      const reply = validate(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')), shape)
-      exchange.reply = reply
-      return reply
-    } catch (e) {
-      exchange.error = e instanceof SyntaxError ? 'Invalid JSON response' : e.message
-      throw e
-    } finally {
-      exchange.ms = Date.now() - start
-      metrics.ms += exchange.ms
     }
   }
 }
@@ -165,6 +182,7 @@ export function rejectionGuidance(message) {
     'Invalid setting': 'the setting label was invalid; use a short original context and claim',
     'Malformed model output': 'the reply was malformed; return only the requested JSON fields',
     'Missing model output': 'the reply came back empty; answer directly with only the JSON',
+    'Invalid JSON response': 'the reply was not valid JSON; return only the JSON object, nothing around it',
     'Model ran out of output budget':
       'the reply ran out of room before answering; keep deliberation brief and answer directly with only the JSON',
     'Untraceable principle':

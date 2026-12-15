@@ -104,9 +104,10 @@ test('provider uses strict schemas, rejects wrong types and recovers fenced JSON
       }),
     }
   })
+  // A malformed step retries itself twice with the reason fed back, then rejects.
   await assert.rejects(ask('', '{"a":"false"}', { a: 'boolean' }))
   assert.deepEqual(await ask('', '```json\n{"a":true}\n```', { a: 'boolean' }), { a: true })
-  assert.equal(metrics.cost, 0.2)
+  assert.equal(metrics.cost, 0.4)
 })
 const belief = { belief: 'More mass means faster fall.' }
 const experiment = {
@@ -1014,4 +1015,30 @@ test('a reasoning model that leaves content empty still yields its JSON', async 
     json: async () => ({ choices: [{ finish_reason: 'length', message: { content: null } }] }),
   }))
   await assert.rejects(starved('task', {}, { trap: 'string' }), /ran out of output budget/)
+})
+test('a failed step retries itself with the reason, keeping earlier work', async () => {
+  const settings = { url: 'https://example.invalid', model: 'm', schema: false }
+  const metrics = { calls: 0, ms: 0, cost: 0, priced: 0 }
+  const bodies = []
+  let calls = 0
+  const send = async (url, options) => {
+    bodies.push(JSON.parse(options.body))
+    calls++
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [
+          calls === 1
+            ? { finish_reason: 'stop', message: { content: null } }
+            : { finish_reason: 'stop', message: { content: '{"trap":"Mussels barely filter."}' } },
+        ],
+      }),
+    }
+  }
+  const ask = provider(settings, '', metrics, send)
+  assert.deepEqual(await ask('task', {}, { trap: 'string' }), { trap: 'Mussels barely filter.' })
+  assert.equal(calls, 2)
+  assert.match(bodies[1].messages.at(-1).content, /previous reply failed: the reply came back empty/)
+  const denied = provider(settings, '', metrics, async () => ({ ok: false, status: 401 }))
+  await assert.rejects(denied('task', {}, { trap: 'string' }), /Provider HTTP 401/)
 })
