@@ -27,7 +27,9 @@ export function mount({ data, save }) {
     timer,
     busy = false,
     epoch = 0,
-    failure = ''
+    failure = '',
+    stage = '',
+    attemptNo = 0
   const m = data.metrics,
     cfg = data.settings,
     form = $('config').elements
@@ -69,6 +71,36 @@ export function mount({ data, save }) {
   }
   nav.forEach((el, i) => (el.onclick = () => go(i)))
 
+  // The generation pipeline, named as it runs, so a pause is never a mystery.
+  const stageOf = (task) =>
+    task.startsWith('Extract')
+      ? 'extracting a principle from the passage'
+      : task.startsWith('Give one likely')
+        ? 'finding the misconception'
+        : task.startsWith('Invent')
+          ? 'writing the claim'
+          : task.startsWith('Is the claim')
+            ? 'judging the claim against the passage'
+            : 'writing the hint and explanation'
+  function showStatus() {
+    const el = $('status')
+    if (failure) {
+      el.innerHTML =
+        escape(failure) +
+        ' · ' +
+        pool().length +
+        ' ready <button id="status-retry">Retry</button>'
+      $('status-retry').onclick = () => {
+        failure = ''
+        showStatus()
+        prefetch()
+      }
+    } else if (busy)
+      el.textContent =
+        'Generating — ' + stage + ' · attempt ' + attemptNo + ' of 3 · ' + pool().length + ' ready'
+    else el.textContent = ''
+  }
+
   async function prefetch(budget = 3) {
     if (busy || failure || !ready() || page) return
     const world = compose(data.worlds)
@@ -87,11 +119,16 @@ export function mount({ data, save }) {
     let retry = true
     for (let attempt = 0; attempt < 3 && version === epoch; attempt++) {
       m.attempts++
+      attemptNo = attempt + 1
+      stage = 'starting'
+      showStatus()
       const start = Date.now()
       try {
         const ask = provider(cfg, key(), m)
         const q = await fill(current, world, (...args) => {
           if (version !== epoch) throw Error('Source or configuration changed')
+          stage = stageOf(args[0])
+          showStatus()
           return ask(...args)
         })
         current.pool.push(q)
@@ -105,7 +142,7 @@ export function mount({ data, save }) {
         if (attempt === 2 || e.message.includes('HTTP')) {
           // Name the real reason: a quality reject (verdict mismatch, unclear
           // claim) is not a dead model, and questions already pooled still work.
-          failure = 'Generation paused: ' + e.message + '. It retries on the next inquiry.'
+          failure = 'Generation paused: ' + e.message + '.'
           retry = false
           break
         }
@@ -119,12 +156,13 @@ export function mount({ data, save }) {
       return
     }
     if (!page && !b.current) render()
-    $('status').textContent = failure
+    showStatus()
     if (retry && budget > 1 && fresh.length < 2) prefetch(budget - 1)
   }
   function advance() {
     // A paused generation must not latch forever: moving on retries it.
     failure = ''
+    showStatus()
     b.current = null
     b.response = null
     b.hint = false

@@ -231,6 +231,15 @@ dialog::backdrop {
   padding: 12px;
   width: min(90%, 500px);
 }
+#status button {
+  background: var(--paper);
+  color: var(--ink);
+  border: none;
+  padding: 6px 14px;
+  margin-left: 8px;
+  font: inherit;
+  cursor: pointer;
+}
 meter {
   width: 100%;
 }
