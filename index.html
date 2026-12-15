@@ -25,10 +25,11 @@
     <section id="inquiry">
       <div id="scene" aria-live="polite"></div>
       <div id="actions"></div>
-      <footer><span id="progress"></span><button id="skip">Skip ↗</button></footer>
+      <div role="status" id="status"></div>
+      <footer><button id="progress" title="Open concept in Atlas"></button><button id="discuss" aria-haspopup="dialog">◇ Seminar</button><button id="skip">Skip ↗</button></footer>
     </section>
     <section hidden id="archive">
-      <h1>Archive</h1>
+      <small>Ⅱ &nbsp; / &nbsp; Sources &amp; worlds</small><h1>Archive</h1>
       <div id="sources"></div>
       <form id="add">
         <h2>Add a source</h2>
@@ -50,7 +51,7 @@
       </details>
     </section>
     <section hidden id="atlas">
-      <h1>Atlas</h1>
+      <small>Ⅲ &nbsp; / &nbsp; Concept map</small><h1>Atlas</h1>
       <div id="map"></div>
     </section>
   </main>
@@ -58,15 +59,26 @@
     <form id="config">
       <h2>Settings</h2>
       <p id="problem" class="accent"></p>
-      <label
-        >Palette<select name="palette">
-          <option>Ivory</option>
-          <option>Midnight</option>
-          <option>Ink</option>
-        </select></label
-      >
+      <details id="appearance">
+        <summary>Appearance &amp; themes</summary>
+        <div id="sample" aria-hidden="true"><small>✦ &nbsp; Lunar physics</small><div>What falls first?</div><span>← False</span><span>True →</span></div>
+        <label>Palette<select name="palette"></select></label>
+        <div id="tokens"></div>
+        <p id="themeMessage" role="status"></p>
+        <div class="row">
+          <button type="button" id="restore">Reset</button>
+          <button type="button" id="loadTheme">Import</button>
+          <button type="button" id="exportTheme">Export</button>
+          <input hidden type="file" id="themeFile" accept=".json" />
+        </div>
+      </details>
       <label><input type="checkbox" name="vibrate" /> Haptic feedback</label>
-      <details><summary>Controls</summary><p>Swipe left for false or right for true. Swipe up after feedback to continue. Use ← or F, → or T, ↑ or Enter, H for a hint and S to skip.</p></details>
+      <details id="flavors">
+        <summary>Question &amp; answer styles</summary>
+        <p>Choose how new cases are written and how hints and explanations sound. Active instructions go to your model. Current and bundled cases stay unchanged.</p>
+        <div id="styleFields"></div>
+      </details>
+      <details><summary>Controls</summary><p>Swipe left for false or right for true. Swipe up after feedback to continue. Use ← or F, → or T, ↑ or Enter, H for a hint, S to skip and M for the case seminar.</p></details>
       <details id="advanced">
         <summary>Model & difficulty</summary>
         <p>
@@ -78,13 +90,19 @@
         <label>API key<input name="key" type="password" autocomplete="off" /></label>
         <label><input name="schema" type="checkbox" /> Request strict JSON schema</label>
         <label
-          >Temperature<input name="temperature" type="number" min="0" max="2" step=".01" required
+          >Narrative temperature<input name="temperature" type="number" min="0" max="2" step=".01" required
         /></label>
         <label>Target accuracy (%)<input name="target" type="number" min="50" max="99" required /></label>
       </details>
-      <button class="solid">Save settings</button> <button type="button" id="close">Cancel</button>
+      <div class="savebar"><button class="solid">Save settings</button> <button type="button" id="close">Cancel</button></div>
     </form>
   </dialog>
-  <div role="status" id="status"></div>
+  <dialog id="seminar" aria-labelledby="seminarTitle">
+    <div class="row"><h2 id="seminarTitle">Case seminar</h2><button id="dismiss">Close ×</button></div>
+    <div class="row"><button id="currentCase">This inquiry</button><button id="latestCase">Latest generation</button></div>
+    <p id="activity" role="status"></p>
+    <div id="telemetry" hidden><span id="stats"></span><button id="inspect" aria-pressed="false">Inspect calls</button></div>
+    <div id="transcript"></div>
+  </dialog>
   <script type="module" src="js/main.js"></script>
 </html>

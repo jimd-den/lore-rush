@@ -1,4 +1,5 @@
 import { SAMPLES, plants } from './demo.js'
+import { installRevisits } from './revisits.js'
 import { lunar } from './starter.js'
 export function book(title, text) {
   return { title, text, concepts: [], states: {}, pool: [], events: [], recent: [], level: 0.05, serial: 0 }
@@ -9,11 +10,13 @@ export function initial(legacy) {
     library = JSON.parse(legacy.getItem('lorerush:library')) || []
   } catch {}
   library = Array.isArray(library) ? library.filter((t) => typeof t === 'string') : []
+  const books = [
+    Object.assign(book('Lunar physics', lunar.text), structuredClone(lunar)),
+    Object.assign(book('Photosynthesis', plants.text), structuredClone(plants)),
+  ]
+  installRevisits(books)
   return {
-    books: [
-      Object.assign(book('Lunar physics', lunar.text), lunar),
-      Object.assign(book('Photosynthesis', plants.text), plants),
-    ],
+    books,
     worlds: [...new Set([...library, ...Object.values(SAMPLES)])].map((text) => ({
       name: text.slice(0, 42),
       text,
@@ -44,6 +47,7 @@ export async function openStore() {
     const r = db.transaction('library').objectStore('library').get('state')
     r.onsuccess = () => {
       const data = r.result ?? initial(localStorage)
+      if (r.result) installRevisits(data.books)
       // The shipped default named a model OpenRouter does not carry.
       if (data.settings.model === 'qwen/qwen3-4b') data.settings.model = 'qwen/qwen3-14b'
       resolve(data)

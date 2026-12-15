@@ -1,5 +1,5 @@
 // Invoke with MODEL and ENDPOINT (OpenAI-compatible); no credentials needed for local servers.
-import { provider, verify, generate } from './js/engine.js'
+import { provider, verify, generate, seminar } from './js/engine.js'
 import { lunar } from './js/starter.js'
 
 export async function benchmark(model, send = fetch) {
@@ -31,13 +31,21 @@ export async function benchmark(model, send = fetch) {
   const verificationMs = m.ms
   const b = { ...lunar, serial: 0, states: {}, level: 0.2 }
   const topics = process.env.QUICK ? b.concepts.slice(0, 1) : b.concepts
+  let rounds = 0
   for (const c of topics) {
-    try {
-      const q = await generate(b, c, '', ask)
-      console.log(JSON.stringify(q))
-      generated++
-    } catch (e) {
-      console.error(e.message)
+    const session = seminar(model)
+    for (let i = 0; i < 3; i++) {
+      rounds++
+      try {
+        const q = await generate(b, c, process.env.MYTHOS || '', ask, '', session)
+        console.log(JSON.stringify(q))
+        generated++
+        break
+      } catch (e) {
+        console.error(e.message)
+        if (e.message.includes('HTTP')) throw e
+        if (i === 2) console.error(JSON.stringify(session.turns))
+      }
     }
   }
   console.log({
@@ -46,7 +54,8 @@ export async function benchmark(model, send = fetch) {
     accepted,
     correct,
     verificationMs,
-    generationAttempts: topics.length,
+    topics: topics.length,
+    rounds,
     generated,
     generationMs: m.ms - verificationMs,
     calls: m.calls,

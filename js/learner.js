@@ -7,6 +7,13 @@ export function review(s, ok, now) {
   if (!ok) return now + 5 * 60000
   return now + day * [1, 3, 7, 14, 30][Math.min(4, s.intervals)]
 }
+// Old libraries already have one event per answered question, including assisted answers.
+export function counts(book) {
+  const attempts = new Map()
+  for (const { id } of book.events) attempts.set(id, (attempts.get(id) || 0) + 1)
+  return { attempts, explored: attempts.size, revisits: book.events.length - attempts.size }
+}
+
 export function record(book, q, given, hint, now = Date.now(), target = 80) {
   const s = (book.states[q.id] ??= { contexts: [], seen: [], errors: 0, misses: 0, intervals: 0, start: now })
   const correct = given === q.a,
@@ -37,6 +44,8 @@ export function record(book, q, given, hint, now = Date.now(), target = 80) {
   const due = review(s, ok, now)
   s.due = ok && s.due > now && !s.repair ? Math.max(s.due, now + day) : due
   s.repair = !ok
+  s.lastCase = q.q
+  s.lastContext = q.context
   s.last = book.events.length
   const prompt = ok && !s.recalled && book.events.length >= (book.nextPrompt ?? 2)
   if (prompt) book.nextPrompt = book.events.length + (book.promptGap === 3 ? 4 : 3)
@@ -57,6 +66,14 @@ export function priority(book, id, now = Date.now()) {
   return (gap === 1 ? -8 : 0) + (s.due <= now ? 7 : s.repair ? 5 : 1) + Math.min(3, gap * 0.25) - mastery(s)
 }
 export function choose(book, pool, now = Date.now()) {
+  // Novelty is an eligibility rule. Priority and difficulty only rank eligible cases.
+  const fresh = new Set(pool.filter((q) => !book.states[q.id]?.seen.includes(q.context)).map((q) => q.id))
+  pool = pool.filter((q) => {
+    const s = book.states[q.id]
+    if (!s) return !q.transfer
+    if (q.q === s.lastCase || q.context === (s.lastContext ?? s.seen.at(-1))) return false
+    return !fresh.has(q.id) || !s.seen.includes(q.context)
+  })
   const score = (q) => {
     const state = book.states[q.id]
     const recent = book.recent.indexOf(q.q)
@@ -65,7 +82,9 @@ export function choose(book, pool, now = Date.now()) {
     const penalty = recent < 0 ? 0 : recent === 0 ? 100 : Math.max(0, 6 - recent * 0.32)
     return (
       priority(book, q.id, now) +
-      (repair ? 2 : 0) -
+      (repair ? 2 : 0) +
+      (q.seminar && recent < 0 ? 2 : 0) +
+      (q.transfer && state?.seen.length === 1 ? 1.1 : 0) -
       Math.abs(target - q.level) * 2 -
       (state?.seen.includes(q.context) ? (state.due <= now ? 1 : 5) : 0) -
       penalty

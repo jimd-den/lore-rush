@@ -16,7 +16,7 @@ Use a modern browser with IndexedDB. Opening index.html via file:// can block mo
   compare it yourself and acknowledge whether it covered the principle.
 - **Archive** switches sources, accepts pasted text and plain text or Markdown files,
   and combines checked worlds for future generations. Each source keeps its own
-  position. Start with 20 lunar physics and 12 photosynthesis inquiries without
+  position. Start with 24 lunar physics and 15 photosynthesis inquiries without
   credentials. With generation off, the stream eventually recycles these examples.
 - **Atlas** connects up to eight recent concepts. Select a node to inspect evidence.
   The list includes every compiled concept, review dates, assumptions to revisit
@@ -24,6 +24,62 @@ Use a modern browser with IndexedDB. Opening index.html via file:// can block mo
 - **Settings** controls palette, optional vibrations, model and accuracy target.
   Edit CSS variables to change paper, ink, accent, solar disc and type.
   The landscape and orbit engraving are seeded SVG. Reduced motion is respected.
+
+## Question and answer styles
+
+In Settings, expand **Question & answer styles**. Enable either side or both.
+Choose ELI5, Concise, Narrative, Technical, Socratic, or Custom. Custom accepts
+up to 240 characters. Switching a side off retains its saved preference.
+Question style applies to the case writer. Answer style applies to hints and
+explanations. Neither changes the True/False controls, assigned truth, or
+blind validation prompts. Active instructions are stored locally and sent to
+the selected model. Avoid including private information.
+
+Changes affect future generation. The current card, bundled material and
+previously generated text are preserved. While generation is available the
+app filters its generated queue by style and world. Offline it can reuse
+previously cached cases for the selected world.
+
+## Counting revisits
+
+Atlas shows concepts explored out of concepts compiled so far for each source.
+The first submitted answer explores a concept. Each later submission on that
+concept counts as one revisit, including assisted or incorrect answers. Skips,
+prefetches, model revisions and reloads do not count. Totals come from the
+existing answer history. Revisit number appears in Inquiry. Delayed retention
+and unaided success are separate measures.
+
+For each concept the scheduler uses unseen contexts before recycling and
+excludes the immediately preceding scenario. Each bundled concept gets a
+dedicated second application. A generated follow-up uses the last attempted
+case and up to three recent generated cases, including queued ones. A critic
+checks changes in setting, action and decision. Labels and model comparisons
+can be imperfect. After exhausting a finite offline pool older situations
+may return. With only a single exhausted case the app needs another case
+before revisiting that concept.
+
+## Case seminar
+
+Tap **Seminar** in the Inquiry footer or press **M**. During generation,
+**View seminar** opens the active exchange directly. Switch between the
+current inquiry and the latest job. A new job leaves the discussion you
+are reading in place until you select **New discussion**. Escape closes it.
+
+The discussion shows the model ID, elapsed times, assigned task, passage,
+active worlds, draft, application checks, revision questions, verdict and
+feedback as they become available. These are the actual app instructions
+and model outputs selected for display. No API key or authorization header
+is included. **Inspect calls** shows prompts, structured replies or errors, temperature,
+latency and provider-reported cost. Stored messages include study passages,
+worlds and custom instructions. Treat the local library as private.
+The transcript contains spoilers. Viewing the brief before
+answering counts as assistance on that attempt.
+
+An accepted case keeps its discussion in IndexedDB. The latest completed
+or failed job is also saved per source. Older cached items and offline
+examples have no generated discussion. To try it, select a world in Archive,
+enable a provider and open **View seminar**. The active question stays in
+place while the next case is prepared.
 
 ## Generation and privacy
 
@@ -62,22 +118,52 @@ ranks, slot machine, web expansion and mandatory end-of-round activities.
 | js/storage.js | One IndexedDB library snapshot containing books, concepts, validated queues, sessions and settings |
 | js/demo.js and js/starter.js | Offline materials, examples, reusable worlds and labeled benchmark fixtures |
 | js/learner.js | Evidence, difficulty, interleaving and review dates |
+| js/contracts.js | Planning fields, example selection, failed attempts, prediction pairs and counterfactual checks |
 | js/engine.js | Passage compiler, misconception extraction, deterministic specification, world composition, provider, verifier and feedback |
 | js/ui.js, js/art.js and js/report.js | Interaction, bounded background work, procedural SVG and local measures |
 
 The compiler takes short passages incrementally, extracts one principle and
 an exact quote per passage, then asks for one likely misconception. Links
-resolve against known names. The application chooses truth, strategy, challenge
-and target. A model writes the situation. Lexical overlap catches close copies.
+resolve against known names. The app chooses the strategy, challenge and concept.
+Deep planning identifies a tempting assumption, actor, objective, setting,
+action, variable and controls. A separate call proposes two incompatible
+predictions and a change to one condition with its expected effect.
+A fresh call sees the evidence and alternatives without the intended answer.
+It must endorse exactly one prediction and the changed outcome. Only then
+does JavaScript pick which side to display using the case ordinal.
+
+If only the changed condition fails, keep the predictions and retry the
+change and result, then check everything again. Missing controls reopen
+planning. If the rendered verdict disagrees, restore the selected prediction
+verbatim before reconsidering the controls. The critic checks that the
+action depends on the world, preserves the conditions and tests application.
+Full revisions include the earlier draft and objection as dialogue.
+
+Up to two accepted plans and two recent objections inform the next attempt
+for that concept, misconception and world. Each book keeps 24 failures,
+which stop influencing generation after eight new cases. Fast planning
+combines three steps into one after unaided success in two contexts,
+with a matching example, no recent objection, no active repair or misses,
+difficulty below 0.75 and no synthesis. A failed fast plan escalates to
+Deep. Both paths use the same checks. Temperatures are 0.1 for extraction,
+0.3 for misconceptions and feedback, 0.8 for brainstorming, 0.5 for
+adaptation, 0.2 for controls and predictions, the configured value for
+prose and zero for verification.
+
+An analogy without lexical overlap can proceed if a separate check maps a
+relationship with exact excerpts from the source and the case. The conversation stays scoped to one case.
 A blind verifier sees the source, claim and up to four previous examples,
 without the requested answer. It must agree, find the case unambiguous and
 reject semantic repeats. The app attaches the supplied passage directly.
-A final call generates a clue and explanation. There are five calls for a new
-concept and three for an existing one. All responses pass local shape checks.
+A final call generates a clue and explanation and independently labels
+whether that explanation supports the claim. Disagreement reopens revision.
+A first-round success typically needs 11 calls for a new concept, nine for
+an existing concept on Deep or seven on Fast. Analogy mapping can add one call. All responses pass local shape checks.
 
 One background worker aims for three fresh questions, with at most three
-jobs per refill and two attempts per job. HTTP errors pause generation.
-Save settings or retry from an empty queue to restart. Cached questions remain
+jobs per refill and three rounds per job. Revisions and skipped source
+fragments can increase cost. HTTP errors pause generation. Retry on the
+status strip, save settings or move to the next inquiry to restart. Cached questions remain
 available. A first uncached source can take time. The current question stays
 visible when worlds change.
 
@@ -121,7 +207,10 @@ feedback. Acceptance alone does not establish quality.
   history can be costly for large collections. There is no cloud sync.
   Clearing site data removes local progress.
 
-### Local pilot
+Use MYTHOS to supply a fictional setting for benchmark generation. The benchmark
+reports rounds separately from accepted cases and prints failed discussions.
+
+### Local pilot before the seminar update
 
 I reviewed the four quick-test labels against the principles in js/starter.js.
 They cover a lunar hammer and feather (false), crumpled paper (true), lunar
@@ -151,3 +240,79 @@ SmolLM2's follow-up concerned a kitchen tool and was rejected by the new
 filter. Neither model produced a usable new item in the two free-fall
 attempts per model. End-to-end browser checks used a controlled API response
 to exercise successful generation, retries and persistence independently.
+
+### Seminar pilot
+
+I tested a free-fall case with Qwen2.5 1.5B Instruct locally using a lunar
+library and a vacuum book chute. During development the critic approved a
+restated misconception and a comparison without controlled starting
+conditions. Both are now regression tests. In the subsequent three-round
+run the writer repeated a staircase scenario that did not test free fall.
+All three drafts were rejected. The facilitator now explicitly flags
+identical drafts and repeats the principle and world in its challenge.
+On rerun the model changed its final prediction but kept the unrelated
+staircase scene. All three attempts still failed the relevance check.
+The successful revision and browser persistence checks used simulated replies.
+These checks do not establish general case quality. In particular the lexical
+filters are English-oriented, and a weak reviewer can still accept bad cases.
+
+### Constructive seminar check
+
+In a follow-up local Qwen2.5 1.5B run, the plan moved from a staircase to
+a book drop in a vacuum chute. The first prediction repeated the misconception.
+The second predicted equal speeds, but the judge marked it false and the
+explanation supported it. The consistency check caught that disagreement.
+The third draft repeated the second and was excluded. No case from that run
+entered the queue. This is one difficult example with a small quantized model.
+The two checks use separate calls to the same model and can share errors.
+
+Chromium checks used a controlled provider to verify the successful revision
+path, styles, transcript and persistence. The offline sequence was also checked
+through the first revisit, from a lunar drop to warehouse parcel sorting.
+
+### Paired prediction pilot
+
+Run `SCHEMA=1 MODEL=your-model ENDPOINT=your-chat-completions-url node pairs.mjs`
+with Node 24. Set API_KEY if required. This sends six fixtures to the endpoint.
+Four pairs have one supported prediction. Two require rejection for missing
+conditions or an irrelevant change. A wrong acceptance counts as unsafe.
+Use `benchmark.mjs` separately for end-to-end generation.
+
+Local CPU trials used node-llama-cpp, two threads, a 2048-token context,
+schema-constrained JSON, temperature zero and seed 42. Times cover all six
+requests, exclude model loading and reflect shared CPU use. No price was
+reported. These are hand-labeled development fixtures without external review.
+
+| Instruct model | Correct decisions | Valid pairs rejected | Wrong acceptances | Seconds |
+| --- | --- | --- | --- | --- |
+| Qwen2.5 1.5B Q4_K_M | 1/6 | 4/4 | 1 | 55.1 |
+| SmolLM2 1.7B Q4_K_M | 3/6 | 3/4 | 0 | 55.1 |
+| Llama 3.1 8B Q2_K | 2/6 | 4/4 | 0 | 247.1 |
+
+The 8B model rejected every case. Quantization differs and this sample
+cannot rank model families. A separate early Qwen free-fall trial exhausted
+three rounds without producing a usable case. Strict output shape does not
+guarantee reasoning quality. The writer and verifier can share errors,
+and repeated refusals can leave an uncached source without a question.
+These trials measure neither learner retention nor cost per retained concept.
+
+## Appearance
+
+Open **Settings → Appearance & themes**. Start with Ivory, Midnight, Ink,
+Moss or Amethyst. Edit paper, text, accent and sun colors independently.
+A contrast warning appears below the controls when text or accent against
+paper falls below 4.5 to 1. The editor keeps its own neutral colors.
+Adjust typography, reading width, spacing, alignment, artwork, motion,
+answer controls and progress marks. System reduced motion takes precedence.
+Large type and wider spacing can make longer questions scroll.
+
+**Save settings** persists the draft locally. Cancel or Escape restores
+the saved theme. Reset previews the original Ivory defaults. Export saves
+the current draft as a versioned JSON file containing only design tokens.
+Import validates the file and previews it before saving. Fonts use local
+fallbacks and may vary across devices.
+
+The schema in `js/theme.js` defines each token, allowed values and defaults.
+CSS custom properties control continuous values and root data attributes
+select variants. SVG artwork uses the same palette. Use the inquiry footer
+to open its concept in Atlas, then follow linked concepts to explore.

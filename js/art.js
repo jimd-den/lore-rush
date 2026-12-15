@@ -16,11 +16,14 @@ export function engraving(seed) {
   }
   return `<svg class="art" aria-hidden="true" viewBox="0 0 480 250" stroke="currentColor" stroke-width=".8" fill="none">
   <defs><clipPath id="land"><ellipse cx="240" cy="134" rx="180" ry="89"/></clipPath></defs>
+  <g class="dial" transform="translate(240 125)">
+  ${repeat(72, (i) => `<path transform="rotate(${i * 5})" d="M0 -110v${i % 6 ? 3 : 8}" opacity="${i % 6 ? 0.48 : 0.9}"/>`)}
+  </g>
   <circle cx="240" cy="125" r="110"/><circle cx="240" cy="125" r="101" stroke-dasharray="1 4"/>
   <ellipse cx="240" cy="125" rx="207" ry="56" transform="rotate(-15 240 125)"/>
   <path d="M240 0V250M20 125H460" stroke-dasharray="2 4"/>
   <g fill="currentColor">${repeat(46, () => `<circle cx="${45 + 390 * random()}" cy="${38 + random() * 129}" r="${random() * 0.8}"/>`)}
-  <circle cx="240" cy="15" r="4"/><circle cx="414" cy="57" r="6"/>
+  <circle cx="240" cy="15" r="4"/><g class="satellite"><circle cx="414" cy="57" r="9" stroke="var(--paper)" stroke-width="2"/><circle cx="414" cy="57" r="13" fill="none"/></g>
   ${[
     [112, 67],
     [367, 100],
@@ -32,10 +35,12 @@ export function engraving(seed) {
     )
     .join('')}</g>
   <circle cx="240" cy="121" r="58" fill="var(--sun)" stroke="none"/>
-  <g clip-path="url(#land)">${ridge(165, [12, -6, -34, -13, -26, -7, -17, -46, -22, -27, 9])}
+  <g class="orrery"><ellipse cx="240" cy="125" rx="154" ry="32" transform="rotate(18 240 125)"/><circle cx="240" cy="125" r="78" stroke-dasharray="2 4"/><circle cx="166" cy="101" r="10" fill="var(--ink)"/></g>
+  <g class="landscape" clip-path="url(#land)">${ridge(165, [12, -6, -34, -13, -26, -7, -17, -46, -22, -27, 9])}
   ${ridge(179, [3, -21, -30, -13, -8, 3, -7, -11, -20, -9, 4])}
   ${ridge(208, [4, -23, -13, -8, -16, -31, -15, 0])}</g>
-  <path d="M120 224H360M210 229H270"/><circle cx="240" cy="242" r="3" fill="currentColor"/></svg>`
+  <path d="M120 224H360M210 229H270"/>
+  <path d="M15 125l5 -5 5 5 -5 5Z M455 125l5 -5 5 5 -5 5Z" fill="var(--accent)" stroke="none"/><circle cx="240" cy="242" r="3" fill="currentColor"/></svg>`
 }
 
 // Compact, keyboard-accessible links between the most recently studied concepts.

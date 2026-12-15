@@ -1,6 +1,8 @@
+import { bindTheme } from './theme.js'
+import { styles, matchesStyle, bindStyles } from './styles.js'
 import { book } from './storage.js'
-import { record, mark, choose, mastery } from './learner.js'
-import { compose, provider, fill, rejectionGuidance } from './engine.js'
+import { record, mark, choose, mastery, counts } from './learner.js'
+import { compose, provider, fill, rejectionGuidance, seminar, note, snapshot } from './engine.js'
 import { engraving, constellation } from './art.js'
 import { report } from './report.js'
 
@@ -24,7 +26,7 @@ const openRouter = 'https://openrouter.ai/api/v1/chat/completions'
 export function mount({ data, save }) {
   let b = data.books[data.active],
     page = 0,
-    timer,
+    activeJob,
     busy = false,
     epoch = 0,
     failure = '',
@@ -33,6 +35,8 @@ export function mount({ data, save }) {
   const m = data.metrics,
     cfg = data.settings,
     form = $('config').elements
+  const theme = bindTheme(data, form.palette)
+  const refreshStyles = bindStyles($('styleFields'))
   const key = () =>
     sessionStorage.getItem('lr-url') === cfg.url
       ? sessionStorage.getItem('lr-key')
@@ -42,7 +46,10 @@ export function mount({ data, save }) {
   const ready = () => cfg.enabled && cfg.model && (cfg.url !== openRouter || key())
   const pool = () => {
     const world = compose(data.worlds)
-    return b.pool.filter((q) => q.world === undefined || q.world === world)
+    const style = styles(cfg)
+    return b.pool.filter(
+      (q) => q.world === undefined || (q.world === world && (!ready() || matchesStyle(q, style))),
+    )
   }
   const visit = () => {
     const now = Date.now(),
@@ -53,7 +60,6 @@ export function mount({ data, save }) {
   }
   visit()
   function render() {
-    document.documentElement.dataset.theme = cfg.palette
     pages.forEach((name, i) => {
       $(name).hidden = i !== page
       nav[i].setAttribute('aria-current', String(i === page))
@@ -66,27 +72,157 @@ export function mount({ data, save }) {
   function go(i) {
     page = i
     render()
+    showStatus()
     window.scrollTo(0, 0)
     if (!page) prefetch()
   }
   nav.forEach((el, i) => (el.onclick = () => go(i)))
 
+  const panel = $('seminar')
+  let inspecting = false
+  let latest = false,
+    pinned
+  const newest = () => (activeJob?.book === b ? activeJob.session : b.latest)
+  function discussion() {
+    if (!panel.open) return
+    const trace = latest ? (pinned?.turns === b.latest?.turns ? b.latest : pinned) : b.current?.seminar
+    const running = trace && trace === activeJob?.session
+    $('latestCase').textContent =
+      latest && trace?.turns !== newest()?.turns ? 'New discussion ↗' : 'Latest generation'
+    $('currentCase').setAttribute('aria-pressed', String(!latest))
+    $('latestCase').setAttribute('aria-pressed', String(latest))
+    $('activity').textContent = [
+      trace?.model,
+      trace?.path && trace.path + ' path',
+      latest && running ? 'Round ' + attemptNo + ' of 3 · ' + stage : '',
+      latest && trace?.turns === newest()?.turns ? failure : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    const log = $('transcript')
+    const calls = trace?.exchanges || []
+    $('telemetry').hidden = !calls.length
+    $('inspect').textContent = inspecting ? 'Discussion' : 'Inspect calls'
+    $('inspect').setAttribute('aria-pressed', String(inspecting))
+    if (calls.length) {
+      const ms = trace.elapsed ?? Date.now() - trace.started
+      const cost = calls.every((call) => call.cost != null)
+        ? '$' + calls.reduce((n, c) => n + c.cost, 0).toFixed(5)
+        : 'Cost unknown'
+      $('stats').textContent = calls.length + ' calls · ' + (ms / 1000).toFixed(1) + ' s · ' + cost
+    }
+    if (!trace) {
+      log.textContent = latest
+        ? 'No discussion recorded for this source yet. Enable generation in Settings to start.'
+        : !b.current
+          ? 'No current inquiry.'
+          : b.current.world === undefined
+            ? 'This is a bundled case. No model was involved.'
+            : 'This case predates seminar records.'
+      return
+    }
+    // Reading the seminar can expose the intended verdict. Count that exposure
+    // as assistance on the next answer, including for a prefetched case.
+    if (
+      trace.turns.some((t) => t.speaker === 'Brief') &&
+      !(b.response != null && trace.turns === b.current?.seminar?.turns)
+    ) {
+      if (!trace.previewed) {
+        trace.previewed = true
+        save()
+      }
+      $('activity').textContent += ' · Includes spoilers. This attempt counts as assisted.'
+    }
+    if (inspecting && calls.length) {
+      const opened = new Set([...log.querySelectorAll('details[open]')].map((d) => d.dataset.index))
+      log.innerHTML = calls
+        .map((call, i) => {
+          const time = call.ms == null ? 'pending' : call.ms + ' ms'
+          const title = stageOf(call.messages[0].content)
+          const message = call.messages
+            .map((m) => '<small>' + escape(m.role) + '</small>' + escape(m.content))
+            .join('\n\n')
+          const reply =
+            call.error || (call.reply ? JSON.stringify(call.reply, null, 2) : 'Waiting for response…')
+          return (
+            '<details data-index="' +
+            i +
+            '" ' +
+            (opened.has(String(i)) ? 'open' : '') +
+            '><summary>' +
+            (i + 1) +
+            ' · ' +
+            escape(title) +
+            '</summary><small>' +
+            time +
+            ' · Temperature ' +
+            call.heat +
+            '</small>' +
+            message +
+            '\n\n<small>Response</small>' +
+            escape(reply) +
+            '</details>'
+          )
+        })
+        .join('')
+      return
+    }
+    const follow = log.scrollHeight - log.clientHeight - log.scrollTop < 32
+    log.innerHTML = trace.turns
+      .map(
+        (t) =>
+          '<article><small>' +
+          escape(t.speaker) +
+          ' · ' +
+          (t.ms / 1000).toFixed(1) +
+          's</small><div>' +
+          escape(t.text) +
+          '</div></article>',
+      )
+      .join('')
+    if (follow) log.scrollTop = log.scrollHeight
+  }
+  function openDiscussion(live) {
+    inspecting = false
+    latest = live
+    pinned = live ? newest() : undefined
+    if (!panel.open) panel.showModal()
+    discussion()
+  }
+  $('inspect').onclick = () => {
+    inspecting = !inspecting
+    discussion()
+    $('transcript').scrollTop = 0
+  }
+  $('currentCase').onclick = () => openDiscussion(false)
+  $('latestCase').onclick = () => openDiscussion(true)
+  $('discuss').onclick = () => openDiscussion(!b.current?.seminar && !!newest())
+  $('dismiss').onclick = () => panel.close()
+
   // The generation pipeline, named as it runs, so a pause is never a mystery.
+  const stages = [
+    ['Adapt the successful', 'adapting a proven structure'],
+    ['Propose two', 'predicting contrasting outcomes'],
+    ['Check both', 'checking predictions and counterfactual'],
+    ['Extract', 'extracting a principle'],
+    ['Give one likely', 'finding the misconception'],
+    ['What assumption', 'examining the assumption'],
+    ['What practical', 'designing a practical test'],
+    ['What conditions', 'checking required conditions'],
+    ['What relationship', 'checking the analogy'],
+    ['Invent', 'drafting the case'],
+    ['Change only', 'repairing the changed condition'],
+    ['Review', 'challenging the case'],
+    ['Is the claim', 'judging the case against the passage'],
+  ]
   const stageOf = (task) =>
-    task.startsWith('Extract')
-      ? 'extracting a principle from the passage'
-      : task.startsWith('Give one likely')
-        ? 'finding the misconception'
-        : task.startsWith('Invent')
-          ? 'writing the claim'
-          : task.startsWith('Is the claim')
-            ? 'judging the claim against the passage'
-            : 'writing the hint and explanation'
+    stages.find(([prefix]) => task.startsWith(prefix))?.[1] ?? 'writing the hint and explanation'
   function showStatus() {
+    discussion()
     const el = $('status')
     if (failure) {
       el.innerHTML =
-        escape(failure) +
+        escape(failure.slice(0, 140)) +
         ' · ' +
         pool().length +
         ' ready <button id="status-retry">Retry</button>'
@@ -99,6 +235,12 @@ export function mount({ data, save }) {
       el.textContent =
         'Generating — ' + stage + ' · attempt ' + attemptNo + ' of 3 · ' + pool().length + ' ready'
     else el.textContent = ''
+    if (busy || failure) {
+      const inspect = document.createElement('button')
+      inspect.textContent = 'View seminar'
+      inspect.onclick = () => openDiscussion(true)
+      el.append(inspect)
+    }
   }
 
   async function prefetch(budget = 3) {
@@ -106,7 +248,11 @@ export function mount({ data, save }) {
     const world = compose(data.worlds)
     // Bound spending even if the model reuses context labels or questions are skipped.
     const fresh = pool().filter(
-      (q) => q.world === world && !b.states[q.id]?.seen.includes(q.context) && !b.recent.includes(q.q),
+      (q) =>
+        q.seminar &&
+        q.world === world &&
+        !b.states[q.id]?.seen.includes(q.context) &&
+        !b.recent.includes(q.q),
     )
     const needsRepair = b.concepts.some(({ id }) => {
       const s = b.states[id]
@@ -116,33 +262,48 @@ export function mount({ data, save }) {
     busy = true
     const version = epoch,
       current = b
+    const session = seminar(cfg.model, styles(cfg))
+    let accepted
+    activeJob = { book: current, session }
     let retry = true,
       feedback = ''
     for (let attempt = 0; attempt < 3 && version === epoch; attempt++) {
       m.attempts++
       attemptNo = attempt + 1
       stage = 'starting'
+      note(session, 'Round ' + attemptNo, feedback || 'Preparing the case')
       showStatus()
-      const start = Date.now()
+
       try {
-        const ask = provider(cfg, key(), m)
+        const ask = provider(cfg, key(), m, fetch, session)
         const q = await fill(
           current,
           world,
           (...args) => {
             if (version !== epoch) throw Error('Source or configuration changed')
             stage = stageOf(args[0])
+            const pending = ask(...args)
             showStatus()
-            return ask(...args)
+            return pending.then((result) => {
+              if (version !== epoch) throw Error('Source or configuration changed')
+              if (result.rule) note(session, 'Principle', result.rule)
+              if (result.trap) note(session, 'Misconception', result.trap)
+              return result
+            })
           },
           feedback,
+          session,
         )
+        if (version !== epoch) break
+        accepted = q.seminar
         current.pool.push(q)
-        m.latency = (m.latency || 0) + Date.now() - start
+        m.latency = (m.latency || 0) + Date.now() - session.started
         m.valid = (m.valid || 0) + 1
         failure = ''
         break
       } catch (e) {
+        if (version !== epoch) break
+        note(session, attempt === 2 || e.message.includes('HTTP') ? 'Paused' : 'Needs revision', e.message)
         m.invalid++
         console.warn(e)
         // Feed the rejection back: the next attempt hears why this one failed.
@@ -157,9 +318,12 @@ export function mount({ data, save }) {
       }
     }
     busy = false
+    activeJob = undefined
+    if (version === epoch) current.latest = accepted ?? snapshot(session)
     save()
     if (version !== epoch) {
       failure = ''
+      showStatus()
       prefetch()
       return
     }
@@ -182,7 +346,8 @@ export function mount({ data, save }) {
   function answer(given) {
     if (!b.current || b.response != null) return
     visit().count++
-    record(b, b.current, given, b.hint, Date.now(), cfg.target)
+    record(b, b.current, given, b.hint || !!b.current.seminar?.previewed, Date.now(), cfg.target)
+    if (b.current.seminar) b.current.seminar.previewed = false
     b.response = given
     if (cfg.vibrate) navigator.vibrate?.(given === b.current.a ? 20 : [12, 45, 12])
     render()
@@ -202,6 +367,8 @@ export function mount({ data, save }) {
     $('skip').onclick = advance
     $('progress').textContent = b.title
     if (!q) {
+      $('progress').onclick = () => go(2)
+      $('progress').title = 'Open Atlas'
       scene.innerHTML =
         engraving(0) +
         '<h2>' +
@@ -233,12 +400,19 @@ export function mount({ data, save }) {
       ).join('') +
       ' ' +
       escape(c.name)
-    $('progress').title = failure
+    $('progress').title = 'Open ' + c.name + ' in Atlas'
+    $('progress').onclick = () => {
+      go(2)
+      revealConcept($('concept-' + c.id))
+    }
+    const visits = counts(b).attempts.get(q.id) || 0
+    const revisit = visits - (b.response == null ? 0 : 1)
     const label =
-      '<small>' +
+      '<small class="folio">' +
       escape(b.title) +
       ' &nbsp; / &nbsp; Inquiry ' +
       String(b.events.length + (b.response == null ? 1 : 0)).padStart(2, '0') +
+      (revisit > 0 ? ' &nbsp; · &nbsp; Revisit ' + revisit : '') +
       '</small>'
     if (b.response == null) {
       scene.innerHTML =
@@ -318,7 +492,7 @@ export function mount({ data, save }) {
       .map(
         (item, i) => `<article><div class="row"><h3>${escape(item.title)}</h3>
       <button data-index="${i}" class="accent">${b === item ? 'Resume' : 'Study'} ↗</button></div>
-      <details><summary>Read source</summary><div style="white-space:pre-wrap">${escape(item.text)}</div></details></article>`,
+      <small>${quantity(item.concepts.length, 'concept')} · ${quantity(counts(item).revisits, 'revisit')}</small><details><summary>Read source</summary><div style="white-space:pre-wrap">${escape(item.text)}</div></details></article>`,
       )
       .join('')
     $('sources')
@@ -381,21 +555,25 @@ export function mount({ data, save }) {
     e.target.reset()
     render()
   }
+  const quantity = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's')
   function atlas() {
+    const { attempts, explored, revisits } = counts(b)
     $('map').innerHTML =
       '<small>' +
       escape(b.title) +
       '</small>' +
+      `<p>${explored} of ${quantity(b.concepts.length, 'concept')} explored · ${quantity(revisits, 'revisit')}</p>` +
       constellation(b, escape) +
       (b.concepts.length ? '' : '<p>Start an inquiry to map this source.</p>') +
       b.concepts
         .map((c) => {
           const s = b.states[c.id]
+          const n = attempts.get(c.id) || 0
           return `<article id="concept-${c.id}"><h3>${c.id + 1} · ${escape(c.name)}</h3>
         <div class="evidence" role="meter" aria-label="Learning evidence" aria-valuenow="${Math.round(mastery(s) * 100)}"><span style="width:${mastery(s) * 100}%"></span></div>
-        <p>${s ? `${s.contexts.length} contexts · ${s.recalled ? 'explained' : 'retrieval pending'} · ${s.retained ? 'retained' : 'retention pending'} · ${s.due <= Date.now() ? 'Due now' : 'Review ' + new Date(s.due).toLocaleString()}` : 'Unexplored'}</p>
+        <p>${s ? `${quantity(n, 'attempt')} · ${quantity(n - 1, 'revisit')} · ${quantity(s.seen.length, 'scenario')} · ${s.contexts.length} solved unaided · ${s.recalled ? 'explained' : 'retrieval pending'} · ${s.retained ? 'retained' : 'retention pending'} · ${s.due <= Date.now() ? 'Due now' : 'Review ' + new Date(s.due).toLocaleString()}` : 'Unexplored'}</p>
         ${s?.misses ? '<p class="accent">Revisit this assumption — ' + escape(c.trap) + '</p>' : ''}
-        ${c.links.map((i) => '↔ ' + escape(b.concepts[i].name)).join(' &nbsp; ')}
+        ${c.links.map((i) => `<a href="#concept-${i}">↔ ${escape(b.concepts[i].name)}</a>`).join(' &nbsp; ')}
         <details><summary>Principle & evidence</summary>${escape(c.rule)}<p>${escape(c.conditions || '')}</p><blockquote>${escape(c.quote)}</blockquote></details></article>`
         })
         .join('') +
@@ -405,24 +583,39 @@ export function mount({ data, save }) {
     const node = e.target.closest('a')
     if (!node) return
     e.preventDefault()
-    const article = $(node.getAttribute('href').slice(1))
+    revealConcept($(node.getAttribute('href').slice(1)))
+  }
+  function revealConcept(article) {
+    article.querySelector('summary').focus({ preventScroll: true })
     article.querySelector('details').open = true
-    article.scrollIntoView()
+    article.scrollIntoView({ block: 'center' })
   }
   const dialog = document.querySelector('dialog')
   $('settings').onclick = () => {
+    $('config').reset()
     for (const [k, v] of Object.entries(cfg)) {
       if (form[k].type === 'checkbox') form[k].checked = v
       else form[k].value = v
     }
+    theme.open()
+    refreshStyles()
     form.key.value = key() || ''
     $('problem').textContent = failure
     $('advanced').open = !b.pool.length
     dialog.showModal()
   }
+  $('config').addEventListener(
+    'invalid',
+    (e) => {
+      const group = e.target.closest('details')
+      if (group) group.open = true
+    },
+    true,
+  )
   form.url.oninput = () => {
     form.key.value = ''
   }
+  dialog.onclose = theme.revert
   $('close').onclick = () => dialog.close()
   $('config').onsubmit = (e) => {
     e.preventDefault()
@@ -431,6 +624,7 @@ export function mount({ data, save }) {
       cfg[el.name] =
         el.type === 'checkbox' ? el.checked : el.type === 'number' ? el.valueAsNumber : el.value.trim()
     }
+    theme.commit()
     sessionStorage.setItem('lr-url', cfg.url)
     sessionStorage.setItem('lr-key', form.key.value.trim())
     epoch++
@@ -442,6 +636,7 @@ export function mount({ data, save }) {
     if (
       page ||
       dialog.open ||
+      panel.open ||
       e.repeat ||
       e.altKey ||
       e.ctrlKey ||
@@ -452,6 +647,7 @@ export function mount({ data, save }) {
     if (['ArrowLeft', 'f'].includes(e.key)) answer(false)
     if (['ArrowRight', 't'].includes(e.key)) answer(true)
     if (e.key === 's' && !$('skip').hidden) advance()
+    if (e.key === 'm') $('discuss').click()
     if (e.key === 'h') $('hint')?.click()
     if (e.key === 'ArrowUp' || (e.key === 'Enter' && e.target === document.body)) $('next')?.click()
   }

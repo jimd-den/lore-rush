@@ -11,6 +11,8 @@ export function report({ books, visits, metrics: m }) {
   const days = new Set(visits.map((v) => Math.floor(v.start / 86400000)))
   const elapsed = Math.floor(Date.now() / 86400000) - Math.floor(visits[0].start / 86400000)
   const rows = {
+    'Concepts explored / compiled': states.length + ' / ' + books.reduce((n, b) => n + b.concepts.length, 0),
+    Revisits: events.length - states.length,
     'Return days / days since first visit': ratio(days.size - 1, elapsed),
     'Attempts per visit': (events.length / visits.length).toFixed(1),
     'Delayed accuracy': accuracy('delayed'),
