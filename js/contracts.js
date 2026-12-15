@@ -159,12 +159,25 @@ export async function resolveContract(session, ask, log) {
       '\nChanged outcome supported · ' +
       judgment.changeWorks,
   )
-  if (!judgment.decidable) retry('Clarify the controls that make these alternatives decidable.', 'controls')
+  // Send the judge's actual verdicts back with the repair instruction, so the
+  // model hears why its output failed, not just that it failed.
+  const verdicts =
+    'The pair judge ruled: prediction A ' +
+    judgment.firstTrue +
+    ', prediction B ' +
+    judgment.secondTrue +
+    ', decidable ' +
+    judgment.decidable +
+    ', changed outcome supported ' +
+    judgment.changeWorks +
+    '. '
+  if (!judgment.decidable)
+    retry(verdicts + 'Clarify the controls that make these alternatives decidable.', 'controls')
   if (judgment.firstTrue === judgment.secondTrue)
-    retry('Exactly one prediction must follow. Replace the competing predictions.')
+    retry(verdicts + 'Exactly one prediction must follow. Replace the competing predictions.')
   const key = classify(judgment)
   if (!key || normalize(pair.result) === normalize(judgment.firstTrue ? pair.first : pair.second))
-    retry('Change one decisive condition so the supported outcome changes.', 'change')
+    retry(verdicts + 'Change one decisive condition so the supported outcome changes.', 'change')
   const contract = {
     ...base,
     misconception: brief.misconception,
