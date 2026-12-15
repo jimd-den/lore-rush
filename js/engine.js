@@ -120,9 +120,29 @@ export function provider(settings, key, metrics, send = fetch) {
 
 const string = 'string',
   boolean = 'boolean'
-export async function compile(source, previous, ask) {
+// A blind retry repeats the same failure. Name the rejection so the next
+// attempt is a different attempt, not the same one rolled again.
+export function rejectionGuidance(message) {
+  const known = {
+    'Verdict mismatch':
+      'the judge ruled the opposite truth value; make the claim truth unmistakable from the principle alone',
+    'Insufficient evidence or duplicate':
+      'the judge could not settle it from the passage, or it repeated an earlier claim; pick a concrete situation the passage decides directly, unlike any previous claim',
+    'Unclear or repeated claim':
+      'the claim was unclear or repeated an earlier one; write a plainly different, concrete claim',
+    'Copied the source': 'the claim reused the passage wording; apply the principle in new words and a new place',
+    'No shared topic with the source': 'the claim drifted off topic; use the principle key terms in the claim itself',
+    'Invalid setting': 'the setting label was invalid; use a short original context and claim',
+    'Malformed model output': 'the reply was malformed; return only the requested JSON fields',
+    'Untraceable principle':
+      'the quote was not found in the passage; copy the quote character for character from the passage',
+  }
+  return known[message] || message
+}
+export async function compile(source, previous, ask, feedback) {
   const c = await ask(
-    'Extract one distinct atomic principle. Include conditions and exceptions, an exact source quote and the closest related previous name or "-" if none.',
+    'Extract one distinct atomic principle. Include conditions and exceptions, an exact source quote and the closest related previous name or "-" if none.' +
+      (feedback ? ' A previous attempt was rejected: ' + feedback + '.' : ''),
     { source, previous },
     { name: string, rule: string, conditions: string, quote: string, related: string },
   )
@@ -179,14 +199,16 @@ export async function verify(source, q, previous, ask) {
   if (!v.clear || v.duplicate) throw Error('Insufficient evidence or duplicate')
   return { answer: v.answer, quote: source }
 }
-export async function generate(book, c, world, ask) {
+export async function generate(book, c, world, ask, rejection) {
   const spec = specify(book, c)
   const source = [c.source || c.quote, spec.related && book.concepts[c.links[0]].quote]
     .filter(Boolean)
     .join('\n')
   const previous = book.pool.filter((p) => p.id === c.id).map((p) => p.q)
   const { q, context } = await ask(
-    `Invent a ${spec.answer ? 'TRUE' : 'plausible but FALSE'} claim applying the principle. Use concrete objects in a new place. Under 35 words. Never quote the rule. Attribute contested arguments. Fiction only sets the scene.
+    `Invent a ${spec.answer ? 'TRUE' : 'plausible but FALSE'} claim applying the principle. Use concrete objects in a new place. Under 35 words. Never quote the rule. Attribute contested arguments. Fiction only sets the scene.${
+      rejection ? ' A previous attempt was rejected: ' + rejection + '. Write a different claim that avoids that failure.' : ''
+    }
 Example format for a different topic: {"context":"winter garden","q":"A gardener can replace sunlight by giving a rose extra water."}`,
     {
       principle: c.rule,
@@ -236,7 +258,7 @@ Example format for a different topic: {"context":"winter garden","q":"A gardener
   }
 }
 
-export async function fill(book, world, ask) {
+export async function fill(book, world, ask, feedback) {
   if (book.chunkVersion !== 2) {
     book.chunks = passages(book.text)
     book.chunkVersion = 2
@@ -269,6 +291,7 @@ export async function fill(book, world, ask) {
           chunks[book.cursor],
           book.concepts.map((x) => x.name).slice(0, 32),
           ask,
+          feedback,
         )
         compiled.id = book.concepts.length
         book.concepts.push(compiled)
@@ -284,5 +307,5 @@ export async function fill(book, world, ask) {
   c ??= book.concepts[book.serial % n]
   if (!c) throw Error('No material')
   const repairFor = book.states[c.id]?.last
-  return { ...(await generate(book, c, world, ask)), repairFor }
+  return { ...(await generate(book, c, world, ask, feedback)), repairFor }
 }

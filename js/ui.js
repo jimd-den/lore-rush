@@ -1,6 +1,6 @@
 import { book } from './storage.js'
 import { record, mark, choose, mastery } from './learner.js'
-import { compose, provider, fill } from './engine.js'
+import { compose, provider, fill, rejectionGuidance } from './engine.js'
 import { engraving, constellation } from './art.js'
 import { report } from './report.js'
 
@@ -116,7 +116,8 @@ export function mount({ data, save }) {
     busy = true
     const version = epoch,
       current = b
-    let retry = true
+    let retry = true,
+      feedback = ''
     for (let attempt = 0; attempt < 3 && version === epoch; attempt++) {
       m.attempts++
       attemptNo = attempt + 1
@@ -125,12 +126,17 @@ export function mount({ data, save }) {
       const start = Date.now()
       try {
         const ask = provider(cfg, key(), m)
-        const q = await fill(current, world, (...args) => {
-          if (version !== epoch) throw Error('Source or configuration changed')
-          stage = stageOf(args[0])
-          showStatus()
-          return ask(...args)
-        })
+        const q = await fill(
+          current,
+          world,
+          (...args) => {
+            if (version !== epoch) throw Error('Source or configuration changed')
+            stage = stageOf(args[0])
+            showStatus()
+            return ask(...args)
+          },
+          feedback,
+        )
         current.pool.push(q)
         m.latency = (m.latency || 0) + Date.now() - start
         m.valid = (m.valid || 0) + 1
@@ -139,6 +145,8 @@ export function mount({ data, save }) {
       } catch (e) {
         m.invalid++
         console.warn(e)
+        // Feed the rejection back: the next attempt hears why this one failed.
+        feedback = rejectionGuidance(e.message)
         if (attempt === 2 || e.message.includes('HTTP')) {
           // Name the real reason: a quality reject (verdict mismatch, unclear
           // claim) is not a dead model, and questions already pooled still work.

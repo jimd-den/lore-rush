@@ -248,3 +248,28 @@ test('an ungroundable passage is skipped, not retried forever', async () => {
   assert.match(q.q, /zebra mussel/i)
   assert.equal(b.concepts.length, 1)
 })
+test('a rejection is fed back so the retry is a different attempt', async () => {
+  const { rejectionGuidance } = await import('./js/engine.js')
+  assert.match(rejectionGuidance('Verdict mismatch'), /opposite truth value/)
+  const b = { ...lunar, level: 0, states: {}, serial: 0 }
+  let inventTask = ''
+  const q = await fill(
+    b,
+    '',
+    async (task) => {
+      if (task.startsWith('Invent')) {
+        inventTask = task
+        return {
+          context: 'sealed chamber',
+          q: 'A gold ball falls faster than a lighter ball released alongside it in a vacuum.',
+        }
+      }
+      return task.startsWith('Is the')
+        ? { answer: false, clear: true, duplicate: false }
+        : { hint: 'Consider air.', why: 'Equal acceleration.' }
+    },
+    rejectionGuidance('Verdict mismatch'),
+  )
+  assert.match(inventTask, /previous attempt was rejected: the judge ruled the opposite truth value/)
+  assert.equal(q.a, false)
+})
