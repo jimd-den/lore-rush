@@ -107,7 +107,9 @@ export function provider(settings, key, metrics, send = fetch, session) {
         headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
         body: JSON.stringify({
           model,
-          max_tokens: 512,
+          // Reasoning models spend output budget thinking before they answer;
+          // 512 starved them into returning no content at all. Billed on use.
+          max_tokens: 2048,
           response_format: format,
           temperature: heat,
           messages,
@@ -120,8 +122,17 @@ export function provider(settings, key, metrics, send = fetch, session) {
         metrics.priced++
         exchange.cost = data.usage.cost
       }
-      const raw = data.choices?.[0]?.message?.content
-      if (typeof raw !== 'string') throw Error('Missing model output')
+      const choice = data.choices?.[0]
+      let raw = choice?.message?.content
+      if (typeof raw !== 'string' || !raw.trim()) {
+        // Some reasoning models leave content empty and put the answer in
+        // the reasoning field; recover the JSON object from there if present.
+        const thought = choice?.message?.reasoning
+        const json = typeof thought === 'string' && thought.match(/\{[\s\S]*\}/)?.[0]
+        if (json) raw = json
+        else if (choice?.finish_reason === 'length') throw Error('Model ran out of output budget')
+        else throw Error('Missing model output')
+      }
       const reply = validate(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')), shape)
       exchange.reply = reply
       return reply
@@ -153,6 +164,9 @@ export function rejectionGuidance(message) {
       'the claim drifted off topic; use the principle key terms in the claim itself',
     'Invalid setting': 'the setting label was invalid; use a short original context and claim',
     'Malformed model output': 'the reply was malformed; return only the requested JSON fields',
+    'Missing model output': 'the reply came back empty; answer directly with only the JSON',
+    'Model ran out of output budget':
+      'the reply ran out of room before answering; keep deliberation brief and answer directly with only the JSON',
     'Untraceable principle':
       'the quote was not found in the passage; copy the quote character for character from the passage',
   }

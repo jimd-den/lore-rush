@@ -993,3 +993,25 @@ test('theme imports reject arbitrary CSS, invalid choices and out of range sizes
   ])
     assert.throws(() => parseTheme({ version: 1, tokens: { ...defaults('Ink'), ...change } }))
 })
+test('a reasoning model that leaves content empty still yields its JSON', async () => {
+  const settings = { url: 'https://example.invalid', model: 'm', schema: false }
+  const metrics = { calls: 0, ms: 0, cost: 0, priced: 0 }
+  const send = async () => ({
+    ok: true,
+    json: async () => ({
+      choices: [
+        {
+          finish_reason: 'stop',
+          message: { content: '', reasoning: 'Thinking it over. {"trap":"Mussels barely filter."}' },
+        },
+      ],
+    }),
+  })
+  const ask = provider(settings, '', metrics, send)
+  assert.deepEqual(await ask('task', {}, { trap: 'string' }), { trap: 'Mussels barely filter.' })
+  const starved = provider(settings, '', metrics, async () => ({
+    ok: true,
+    json: async () => ({ choices: [{ finish_reason: 'length', message: { content: null } }] }),
+  }))
+  await assert.rejects(starved('task', {}, { trap: 'string' }), /ran out of output budget/)
+})
