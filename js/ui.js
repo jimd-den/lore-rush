@@ -85,7 +85,7 @@ export function mount({ data, save }) {
     const version = epoch,
       current = b
     let retry = true
-    for (let attempt = 0; attempt < 2 && version === epoch; attempt++) {
+    for (let attempt = 0; attempt < 3 && version === epoch; attempt++) {
       m.attempts++
       const start = Date.now()
       try {
@@ -102,10 +102,10 @@ export function mount({ data, save }) {
       } catch (e) {
         m.invalid++
         console.warn(e)
-        if (attempt === 1 || e.message.includes('HTTP')) {
-          failure =
-            'Generation paused. ' +
-            (e.message.includes('HTTP') ? e.message : 'Check the model, source and endpoint.')
+        if (attempt === 2 || e.message.includes('HTTP')) {
+          // Name the real reason: a quality reject (verdict mismatch, unclear
+          // claim) is not a dead model, and questions already pooled still work.
+          failure = 'Generation paused: ' + e.message + '. It retries on the next inquiry.'
           retry = false
           break
         }
@@ -123,6 +123,8 @@ export function mount({ data, save }) {
     if (retry && budget > 1 && fresh.length < 2) prefetch(budget - 1)
   }
   function advance() {
+    // A paused generation must not latch forever: moving on retries it.
+    failure = ''
     b.current = null
     b.response = null
     b.hint = false
