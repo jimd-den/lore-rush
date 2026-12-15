@@ -110,9 +110,11 @@ export function provider(settings, key, metrics, send = fetch, session) {
           headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
           body: JSON.stringify({
             model,
-            // Reasoning models spend output budget thinking before they answer;
-            // 512 starved them into returning no content at all. Billed on use.
-            max_tokens: 2048,
+            // No max_tokens cap: reasoning models spend output budget thinking
+            // before they answer, and a low cap starved them into returning no
+            // content at all. Omitting it gives each model its own maximum —
+            // asking for more than that maximum gets the request rejected.
+            // Billed on tokens actually used.
             response_format: format,
             temperature: heat,
             messages,
