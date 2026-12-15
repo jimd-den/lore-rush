@@ -30,6 +30,7 @@ export function mount({ data, save }) {
     busy = false,
     epoch = 0,
     failure = '',
+    pausedJob,
     stage = '',
     attemptNo = 0
   const m = data.metrics,
@@ -99,6 +100,15 @@ export function mount({ data, save }) {
     ]
       .filter(Boolean)
       .join(' · ')
+    const stepButton = $('retryStep')
+    stepButton.hidden = !(failure && pausedJob && latest && !busy)
+    stepButton.onclick = () => {
+      const resume = pausedJob
+      pausedJob = undefined
+      failure = ''
+      showStatus()
+      prefetch(3, resume)
+    }
     const log = $('transcript')
     const calls = trace?.exchanges || []
     $('telemetry').hidden = !calls.length
@@ -225,8 +235,19 @@ export function mount({ data, save }) {
         escape(failure.slice(0, 140)) +
         ' · ' +
         pool().length +
-        ' ready <button id="status-retry">Retry</button>'
+        ' ready ' +
+        (pausedJob ? '<button id="status-retry-step">Retry step</button> ' : '') +
+        '<button id="status-retry">Retry</button>'
+      if (pausedJob)
+        $('status-retry-step').onclick = () => {
+          const resume = pausedJob
+          pausedJob = undefined
+          failure = ''
+          showStatus()
+          prefetch(3, resume)
+        }
       $('status-retry').onclick = () => {
+        pausedJob = undefined
         failure = ''
         showStatus()
         prefetch()
@@ -243,7 +264,7 @@ export function mount({ data, save }) {
     }
   }
 
-  async function prefetch(budget = 3) {
+  async function prefetch(budget = 3, resume) {
     if (busy || failure || !ready() || page) return
     const world = compose(data.worlds)
     // Bound spending even if the model reuses context labels or questions are skipped.
@@ -262,16 +283,16 @@ export function mount({ data, save }) {
     busy = true
     const version = epoch,
       current = b
-    const session = seminar(cfg.model, styles(cfg))
+    const session = resume?.session ?? seminar(cfg.model, styles(cfg))
     let accepted
     activeJob = { book: current, session }
     let retry = true,
-      feedback = ''
+      feedback = resume?.feedback || ''
     for (let attempt = 0; attempt < 3 && version === epoch; attempt++) {
       m.attempts++
       attemptNo = attempt + 1
       stage = 'starting'
-      note(session, 'Round ' + attemptNo, feedback || 'Preparing the case')
+      note(session, resume && attempt === 0 ? 'Retry step' : 'Round ' + attemptNo, feedback || 'Preparing the case')
       showStatus()
 
       try {
@@ -319,6 +340,7 @@ export function mount({ data, save }) {
     }
     busy = false
     activeJob = undefined
+    pausedJob = failure && version === epoch ? { book: current, session, feedback } : undefined
     if (version === epoch) current.latest = accepted ?? snapshot(session)
     save()
     if (version !== epoch) {
@@ -516,12 +538,14 @@ export function mount({ data, save }) {
             failure = ''
             data.worlds[i].active = el.checked
             epoch++
+      pausedJob = undefined
             save()
           }),
       )
   }
   function select(i) {
     epoch++
+      pausedJob = undefined
     failure = ''
     data.active = i
     b = data.books[i]
@@ -552,6 +576,7 @@ export function mount({ data, save }) {
     failure = ''
     data.worlds.push({ ...Object.fromEntries(new FormData(e.target)), active: true })
     epoch++
+      pausedJob = undefined
     e.target.reset()
     render()
   }
@@ -628,6 +653,7 @@ export function mount({ data, save }) {
     sessionStorage.setItem('lr-url', cfg.url)
     sessionStorage.setItem('lr-key', form.key.value.trim())
     epoch++
+      pausedJob = undefined
     failure = ''
     dialog.close()
     go(page)
