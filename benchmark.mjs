@@ -1,5 +1,5 @@
 // Invoke with MODEL and ENDPOINT (OpenAI-compatible); no credentials needed for local servers.
-import { provider, verify, generate, seminar } from './js/engine.js'
+import { ProviderError, provider, verify, generate, seminar } from './js/engine.js'
 import { lunar } from './js/starter.js'
 
 export async function benchmark(model, send = fetch) {
@@ -43,7 +43,7 @@ export async function benchmark(model, send = fetch) {
         break
       } catch (e) {
         console.error(e.message)
-        if (e.message.includes('HTTP')) throw e
+        if (e instanceof ProviderError) throw e
         if (i === 2) console.error(JSON.stringify(session.turns))
       }
     }

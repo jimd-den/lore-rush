@@ -3,6 +3,7 @@ import { styles, matchesStyle, bindStyles } from './styles.js'
 import { book } from './storage.js'
 import { record, mark, choose, mastery, counts } from './learner.js'
 import {
+  deferCase,
   ProviderError,
   compose,
   provider,
@@ -103,7 +104,7 @@ export function mount({ data, save }) {
     $('latestCase').setAttribute('aria-pressed', String(latest))
     $('activity').textContent = [
       trace?.model,
-      trace?.path && trace.path + ' path',
+      trace?.path,
       latest && running ? 'Round ' + attemptNo + ' of 3 · ' + stage : '',
       latest && trace?.turns === newest()?.turns ? failure : '',
     ]
@@ -220,19 +221,10 @@ export function mount({ data, save }) {
 
   // The generation pipeline, named as it runs, so a pause is never a mystery.
   const stages = [
-    ['Adapt the successful', 'adapting a proven structure'],
-    ['Propose two', 'predicting contrasting outcomes'],
-    ['Check both', 'checking predictions and counterfactual'],
     ['Extract', 'extracting a principle'],
     ['Give one likely', 'finding the misconception'],
-    ['What assumption', 'examining the assumption'],
-    ['What practical', 'designing a practical test'],
-    ['What conditions', 'checking required conditions'],
-    ['What relationship', 'checking the analogy'],
-    ['Invent', 'drafting the case'],
-    ['Change only', 'repairing the changed condition'],
-    ['Review', 'challenging the case'],
-    ['Is the claim', 'judging the case against the passage'],
+    ['Invent', 'creating the case'],
+    ['Challenge', 'checking evidence and novelty'],
   ]
   const stageOf = (task) =>
     stages.find(([prefix]) => task.startsWith(prefix))?.[1] ?? 'writing the hint and explanation'
@@ -294,7 +286,8 @@ export function mount({ data, save }) {
     const version = epoch,
       current = b
     const session = resume?.session ?? seminar(cfg.model, styles(cfg))
-    let accepted
+    let accepted,
+      deferred = false
     activeJob = { book: current, session }
     let retry = true,
       feedback = resume?.feedback || ''
@@ -338,7 +331,13 @@ export function mount({ data, save }) {
         break
       } catch (e) {
         if (version !== epoch) break
-        const pause = attempt === 2 || e instanceof ProviderError || e.message.includes('HTTP')
+        const providerFailure = e instanceof ProviderError
+        if (attempt === 2 && !providerFailure && budget > 1 && deferCase(current, session)) {
+          m.invalid++
+          deferred = true
+          break
+        }
+        const pause = attempt === 2 || providerFailure
         note(session, pause ? 'Paused' : 'Needs revision', e.message)
         m.invalid++
         console.warn(e)
@@ -366,7 +365,7 @@ export function mount({ data, save }) {
     }
     if (!page && !b.current) render()
     showStatus()
-    if (retry && budget > 1 && fresh.length < 2) prefetch(budget - 1)
+    if (retry && !session.recovered && budget > 1 && (deferred || fresh.length < 2)) prefetch(budget - 1)
   }
   function advance() {
     // A paused generation must not latch forever: moving on retries it.

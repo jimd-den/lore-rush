@@ -118,52 +118,42 @@ ranks, slot machine, web expansion and mandatory end-of-round activities.
 | js/storage.js | One IndexedDB library snapshot containing books, concepts, validated queues, sessions and settings |
 | js/demo.js and js/starter.js | Offline materials, examples, reusable worlds and labeled benchmark fixtures |
 | js/learner.js | Evidence, difficulty, interleaving and review dates |
-| js/contracts.js | Planning fields, example selection, failed attempts, prediction pairs and counterfactual checks |
 | js/engine.js | Passage compiler, misconception extraction, deterministic specification, world composition, provider, verifier and feedback |
 | js/ui.js, js/art.js and js/report.js | Interaction, bounded background work, procedural SVG and local measures |
 
 The compiler takes short passages incrementally, extracts one principle and
 an exact quote per passage, then asks for one likely misconception. Links
 resolve against known names. The app chooses the strategy, challenge and concept.
-Deep planning identifies a tempting assumption, actor, objective, setting,
-action, variable and controls. A separate call proposes two incompatible
-predictions and a change to one condition with its expected effect.
-A fresh call sees the evidence and alternatives without the intended answer.
-It must endorse exactly one prediction and the changed outcome. Only then
-does JavaScript pick which side to display using the case ordinal.
+Compilation is cached per passage. Each successful first attempt for a
+compiled concept uses three independent calls. Compiling a new passage
+adds two calls. Schema and transport retries can add more.
 
-When neither prediction follows, the next round replaces the decision and
-action. For example, a definition can classify a transfer under specified
-rules but cannot determine whether a seller accepts it. If both predictions
-hold, rewrite them as opposites. If only the starting facts are incomplete,
-clarify them. A second failed repair triggers a new scenario.
-If only the changed condition fails, keep the predictions and retry the
-change and result, then check everything again. Missing controls reopen
-planning. If the rendered verdict disagrees, restore the selected prediction
-verbatim before reconsidering the controls. The critic checks that the
-action depends on the world, preserves the conditions and tests application.
-Full revisions include the earlier draft and objection as dialogue.
+1. **Create**. JavaScript selects a concept, task, difficulty, target truth,
+   evidence, related rule when appropriate, and setting. The writer renders
+   a short scene and claim. The app checks length, copying, topical and
+   world references, controlled comparisons and duplicate contexts.
+2. **Challenge**. A fresh request sees the evidence, the case and recent
+   scenarios. It receives no target, author history, custom style or lore
+   brief. The critic returns TRUE, FALSE, UNCLEAR, TRIVIA or REPEAT with a
+   reason. Only a matching definite verdict advances. Analogies without
+   shared vocabulary also need exact excerpts from both texts in this call.
+3. **Explain**. A fresh request generates a hint, explanation and implication.
+   Its assessment of whether the explanation supports the claim must match
+   the verdict. Only then can the app queue the case.
 
-Up to two accepted plans and two recent objections inform the next attempt
-for that concept, misconception and world. Each book keeps 24 failures,
-which stop influencing generation after eight new cases. Fast planning
-combines three steps into one after unaided success in two contexts,
-with a matching example, no recent objection, no active repair or misses,
-difficulty below 0.75 and no synthesis. A failed fast plan escalates to
-Deep. Both paths use the same checks. Temperatures are 0.1 for extraction,
-0.3 for misconceptions and feedback, 0.8 for brainstorming, 0.5 for
-adaptation, 0.2 for controls and predictions, the configured value for
-prose and zero for verification.
+The first content rejection returns a draft and objection to the writer.
+A second failure switches strategy, discards the conversation and preserves
+the target unless two verdict mismatches trigger a new target. A changed target requires a new draft and fresh checks. An identical draft skips the critic. After three unsuccessful
+rounds, a remaining refill slot can try another concept or uncompiled passage.
+A successful alternate ends the refill and clears the deferral. No learning
+evidence, review dates or attempt counts change when a case is deferred.
+If no alternative or budget remains, generation pauses. Provider failures
+pause separately and keep the current draft or verdict for Retry step.
 
-An analogy without lexical overlap can proceed if a separate check maps a
-relationship with exact excerpts from the source and the case. The conversation stays scoped to one case.
-A blind verifier sees the source, claim and up to four previous examples,
-without the requested answer. It must agree, find the case unambiguous and
-reject semantic repeats. The app attaches the supplied passage directly.
-A final call generates a clue and explanation and independently labels
-whether that explanation supports the claim. Disagreement reopens revision.
-A first-round success typically needs 11 calls for a new concept, nine for
-an existing concept on Deep or seven on Fast. Analogy mapping can add one call. All responses pass local shape checks.
+The provider lists field names, boolean types and permitted choices without
+literal string placeholders. The local validator still checks exact shapes.
+The historical paired prediction experiment remains in pairs.mjs for comparison.
+No counterfactual or separate scenario-planning calls run during study.
 
 One background worker aims for three fresh questions, with at most three
 jobs per refill and three rounds per job. Revisions and skipped source
@@ -326,3 +316,52 @@ The schema in `js/theme.js` defines each token, allowed values and defaults.
 CSS custom properties control continuous values and root data attributes
 select variants. SVG artwork uses the same palette. Use the inquiry footer
 to open its concept in Atlas, then follow linked concepts to explore.
+
+## Comparing prompt revisions
+
+Use Node 24 and a schema-capable chat completions endpoint. Set MODEL and
+ENDPOINT, plus API_KEY if required. Run `node compare.mjs`. To compare
+a different checkout, set ENGINE to its absolute js/engine.js file URL
+and rerun this same harness. Requests to a paid endpoint can incur charges.
+
+Both runs use the same two precompiled concepts, lore, misconceptions,
+starting difficulty and narrative temperature. The test isolates generation
+after extraction. It defaults to one round per concept for first-pass
+comparison. Set ROUNDS to 3 for a repair trial. The JSON lines contain
+drafts, objections, final decisions, timings and reported prices. Review
+drafts against the source independently for factual accuracy, dependence on
+world details, originality and false rejections. Use the historical labeled
+pairs benchmark only for the retired pair judge. No accepted cases means cost per
+accepted case and accepted-case quality are undefined.
+
+### Historical source-first pilot (10e1927)
+
+SmolLM2 1.7B Instruct Q4_K_M, local CPU, seed 42, context 2048, schema
+grammar, maximum 180 output tokens per call. The baseline at 98eb23e
+accepted 0/2 in 10 calls (104.4 s). The revised prompts accepted 0/2 in
+6 calls (69.9 s). CPU load differed. No inference price was reported.
+The baseline judge treated both alternatives as true on both cases.
+The revised planner chose mathematical for both passages and drifted
+into physics for the market example. The app caught a yes/no decision
+and an actor used as a variable before drafting. Repair messages for
+these fields were clarified after the pilot. No accepted questions were
+available to assess factual quality, originality or use of lore. This
+small run does not establish better generation or measure retry success.
+
+### Three-call development trials
+
+I ran the two precompiled fixtures with three rounds per case on CPU,
+schema-constrained output, a 2048-token context, seed 42 and a 180-token
+response cap. SmolLM2 1.7B Q4_K_M accepted 0/2 in eight calls before the
+final copy and repetition checks. Qwen2.5 1.5B Q4_K_M accepted 0/2 in nine
+calls after those checks. These runs used different development revisions.
+The models copied the setting, confused landing time with impact force or
+ignored the requested answer. Neither trial establishes a quality improvement.
+Local cost was unreported.
+
+After adding the target switch, I replayed the first seven Qwen responses
+and ran the final creation and challenge live. The writer invented an
+acceleration value absent from the evidence. The judge incorrectly
+attributed that number to the source and returned the opposite verdict
+from the new target. The case was rejected. Shared model errors remain
+possible even when the checks agree. No live OpenRouter trial was run.

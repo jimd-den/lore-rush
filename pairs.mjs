@@ -1,5 +1,44 @@
 // Reference answers are never included in the model input. null means refuse this pair.
-import { judgePair, classify } from './js/contracts.js'
+const diagnoses = [
+  'SUPPORTED',
+  'INSUFFICIENT_EVIDENCE',
+  'WRONG_QUESTION_TYPE',
+  'UNSUPPORTED_ASSUMPTION',
+  'AMBIGUOUS',
+  'NO_NATURAL_COUNTERFACTUAL',
+]
+// Keep the author, intended answer and review history out of this call.
+export function judgePair(ask, source, { scene, first, second, change, result }) {
+  const changing = change !== undefined
+  return ask(
+    'Check both alternatives against source and stated facts alone. Exactly one must follow and the other must contradict it. Mark decidable false for missing facts or compatible answers. Never infer personal choices or agreement. ' +
+      (changing
+        ? 'changeWorks requires one changed input to imply a different result by the same rule. '
+        : 'Judge only the two interpretations. ') +
+      'Give a status and a short reason naming the decisive fact or missing evidence.',
+    { source, scene, first, second, change, result },
+    {
+      firstTrue: 'boolean',
+      secondTrue: 'boolean',
+      decidable: 'boolean',
+      ...(changing ? { changeWorks: 'boolean' } : {}),
+      status: changing ? diagnoses : diagnoses.slice(0, -1),
+      reason: 'string',
+    },
+  )
+}
+
+export function classify(v, changing = true) {
+  if (
+    !v.decidable ||
+    v.firstTrue === v.secondTrue ||
+    (changing && !v.changeWorks) ||
+    v.status !== 'SUPPORTED'
+  )
+    return null
+  return v.firstTrue ? 'first' : 'second'
+}
+
 import { provider } from './js/engine.js'
 const fall =
   'In a vacuum, objects released together from rest at equal heights fall together regardless of mass. An earlier release gives an object a head start.'
