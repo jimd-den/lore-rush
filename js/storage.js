@@ -14,6 +14,7 @@ export function initial(legacy) {
     Object.assign(book('Lunar physics', lunar.text), structuredClone(lunar)),
     Object.assign(book('Photosynthesis', plants.text), structuredClone(plants)),
   ]
+  for (const b of books) b.bundled = true
   installRevisits(books)
   return {
     books,
@@ -33,6 +34,7 @@ export function initial(legacy) {
       url: 'https://openrouter.ai/api/v1/chat/completions',
       temperature: 0.65,
       target: 80,
+      batchSize: 3,
     },
   }
 }
@@ -48,6 +50,10 @@ export async function openStore() {
     r.onsuccess = () => {
       const data = r.result ?? initial(localStorage)
       if (r.result) installRevisits(data.books)
+      data.settings.batchSize ??= 3
+      for (const [i, fixture] of [lunar, plants].entries()) {
+        if (data.books[i]?.text === fixture.text) data.books[i].bundled = true
+      }
       // The shipped default named a model OpenRouter does not carry.
       if (data.settings.model === 'qwen/qwen3-4b') data.settings.model = 'qwen/qwen3-14b'
       resolve(data)

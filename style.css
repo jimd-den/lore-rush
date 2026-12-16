@@ -681,3 +681,21 @@ dialog:has(#config) {
     transform: none !important;
   }
 }
+
+.analysis:not(:empty) {
+  color: var(--muted);
+  padding: 12px 0;
+  font-size: 14px;
+  border-block: 1px solid var(--line);
+}
+.analysis progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin: 8px auto;
+  accent-color: var(--accent);
+}
+.analysis button {
+  color: var(--accent);
+  margin-inline: 8px;
+}

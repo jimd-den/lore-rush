@@ -1,3 +1,4 @@
+import { prepare, passages, analyzeNext, progress } from './js/compiler.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { counts, day, record, choose, mastery, mark } from './js/learner.js'
@@ -7,12 +8,10 @@ import {
   deferCase,
   generate,
   verify,
-  compile,
   compose,
   fill,
   provider,
   specify,
-  passages,
   similar,
   seminar,
 } from './js/engine.js'
@@ -82,7 +81,10 @@ test('long input splits without losing words', () => {
 })
 test('reject ungrounded principles, duplicates, ambiguous or unsupported verdicts', async () => {
   const { quote, q } = lunar.pool[0]
-  await assert.rejects(compile(quote, [], async () => ({ quote: 'made up quote' })))
+  const b = book('Bad quote', quote)
+  await analyzeNext(b, async () => ({ concepts: [idea('Bad', 'made up quote')] }))
+  assert.equal(b.concepts.length, 0)
+  assert.equal(progress(b).failed, 1)
   assert.ok(similar(q, q.replace('hammer', 'pebble')))
   await assert.rejects(
     verify(quote, quote, [], async () => ({ clear: true })),
@@ -160,7 +162,7 @@ test('a heading alone is never sent as the whole passage', () => {
   const chunks = passages('Electron\n\n' + body)
   assert.ok(chunks.length >= 1)
   assert.ok(chunks[0].includes('main process'))
-  assert.ok(chunks.every((c) => c.length >= 60 || chunks.length === 1))
+  assert.ok(chunks.every((c) => c.length <= 1400))
 })
 test('an ungroundable passage is skipped, not retried forever', async () => {
   const text =
@@ -169,19 +171,19 @@ test('an ungroundable passage is skipped, not retried forever', async () => {
   const b = book('Mussels', text)
   let compiles = 0
   const ask = async (task, input, shape) => {
-    if ('quote' in shape) {
+    if (shape.concepts) {
       compiles++
-      if (!input.source.includes('Zebra'))
-        return { name: 'x', rule: 'y', conditions: 'z', quote: 'not in source at all', related: '-' }
       return {
-        name: 'Filtration',
-        rule: 'A zebra mussel filters up to one liter daily.',
-        conditions: 'In water',
-        quote: 'Zebra mussels filter up to one liter of water per day',
-        related: '-',
+        concepts: [
+          idea(
+            'Filtration',
+            input.source.includes('Zebra')
+              ? 'Zebra mussels filter up to one liter of water per day'
+              : 'not in source at all',
+          ),
+        ],
       }
     }
-    if ('trap' in shape) return { trap: 'Mussels barely filter.' }
     if ('scene' in shape)
       return {
         context: 'harbor',
@@ -193,6 +195,8 @@ test('an ungroundable passage is skipped, not retried forever', async () => {
       return { supported: false, hint: 'Think volume.', why: 'It filters a liter daily. Colonies add up.' }
     throw Error('unexpected shape')
   }
+  await analyzeNext(b, ask, 1)
+  await analyzeNext(b, ask, 1)
   const q = await fill(b, '', ask)
   assert.ok(compiles >= 2)
   assert.match(q.q, /zebra mussel/i)
@@ -445,36 +449,17 @@ test('a failed step retries itself with the reason, keeping earlier work', async
 })
 
 import { ProviderError } from './js/engine.js'
-test('provider failure during compilation keeps passage and successful extraction for Retry step', async () => {
-  const source = 'An exchange allows only whole units.'
-  const b = book('Units', source),
-    s = seminar()
-  let extracted = 0,
-    bad = true
-  const run = () =>
-    fill(
-      b,
-      '',
-      async (task) => {
-        if (task.startsWith('Extract')) {
-          extracted++
-          return { quote: source, rule: source, name: 'Unit' }
-        }
-        if (task.startsWith('Give one likely')) {
-          if (bad) throw new ProviderError('Missing model output')
-          return { trap: 'Fractions are allowed' }
-        }
-        throw new ProviderError('stop after compilation')
-      },
-      '',
-      s,
-    )
-  await assert.rejects(run(), /Missing model/)
-  assert.equal(b.cursor, 0)
-  bad = false
-  await assert.rejects(run(), /stop after compilation/)
-  assert.equal(extracted, 1)
-  assert.equal(b.cursor, 1)
+test('provider failure leaves the same source unit ready for resume', async () => {
+  const b = book('Units', 'An exchange allows only whole units.')
+  await assert.rejects(
+    analyzeNext(b, async () => {
+      throw new ProviderError('Missing model output')
+    }),
+    ProviderError,
+  )
+  assert.equal(b.analysis.cursor, 0)
+  await analyzeNext(b, async () => ({ concepts: [idea('Unit', b.text)] }))
+  assert.equal(b.analysis.cursor, 1)
   assert.equal(b.concepts.length, 1)
 })
 test('provider handles text blocks, refusals, null envelopes and truncation explicitly', async () => {
@@ -542,13 +527,15 @@ test('a definition can yield a classified transfer without a counterfactual', as
   const b = book('Units', 'A quantum is the smallest discrete unit allowed in an exchange.')
   const s = seminar(),
     steps = []
+  await analyzeNext(b, async (task) => {
+    steps.push(task)
+    return { concepts: [idea('Quantum', b.text)] }
+  })
   const q = await fill(
     b,
     '',
     async (task, input, shape) => {
       steps.push(task)
-      if (shape.quote) return { name: 'Quantum', rule: b.text, quote: b.text, links: [] }
-      if (shape.trap) return { trap: 'Any tiny quantity qualifies.' }
       if (shape.scene)
         return {
           context: 'market register',
@@ -561,7 +548,7 @@ test('a definition can yield a classified transfer without a counterfactual', as
     '',
     s,
   )
-  assert.equal(steps.length, 5)
+  assert.equal(steps.length, 4)
   assert.equal(q.a, false)
   assert.equal(b.concepts.length, 1)
 })
@@ -670,9 +657,6 @@ test('an exhausted concept yields to another even when due for repair, without c
   const b = practice(),
     s = seminar()
   b.states[0] = { repair: true, seen: [], contexts: [], last: 1 }
-  b.chunkVersion = 2
-  b.chunks = []
-  b.cursor = 0
   const reject = () => fill(b, '', async () => ({ ...example, claim: 'A quiz?' }), '', s)
   for (let i = 0; i < 3; i++) await assert.rejects(reject())
   assert.equal(s.concept.id, 0)
@@ -804,4 +788,155 @@ test('two verdict mismatches switch the next target, never the rejected answer',
   assert.equal(accepted.a, true)
   assert.equal(checks, 3)
   assert.match(accepted.q, /clocks/)
+})
+
+function idea(name, quote, extra = {}) {
+  return {
+    name,
+    rule: quote,
+    quote,
+    trap: 'Common error about ' + name,
+    conditions: '-',
+    prerequisite: '-',
+    related: '-',
+    ...extra,
+  }
+}
+test('200 short lines stay separate and all 200 can be compiled without a single question', async () => {
+  const text = Array.from({ length: 200 }, (_, i) => 'Concept ' + i + ' has a separate rule.').join('\n')
+  const b = book('Notes', text)
+  assert.equal(passages(text).length, 200)
+  let calls = 0
+  while (
+    await analyzeNext(b, async (_, input, shape) => {
+      calls++
+      assert.equal(shape.concepts.max, 3)
+      assert.ok(input.source.length <= 1400)
+      return { concepts: input.source.split('\n').map((row) => idea(row.split(' has')[0], row)) }
+    })
+  ) {}
+  assert.equal(calls, 67)
+  assert.equal(b.concepts.length, 200)
+  assert.equal(progress(b).percent, 100)
+  assert.equal(b.pool.length, 0)
+})
+test('multiple ideas in one sentence link within a batch and preserve prerequisites', async () => {
+  const b = book('Water', 'Ice melts with heat and water freezes in cold conditions.')
+  await analyzeNext(b, async () => ({
+    concepts: [
+      idea('Melting', 'Ice melts with heat', { related: 'Freezing' }),
+      idea('Freezing', 'water freezes in cold conditions', { prerequisite: 'Melting' }),
+    ],
+  }))
+  assert.deepEqual(
+    b.concepts.map((c) => c.links),
+    [[1], [0]],
+  )
+  assert.deepEqual(b.concepts[1].prerequisites, [0])
+  assert.equal(progress(b).done, 1)
+})
+test('migration rescans previously collapsed imports without overwriting learned concepts', async () => {
+  const b = book('Legacy', 'A blue filter passes blue light.\nRed glass blocks blue light.')
+  const old = { ...idea('Blue', 'A blue filter passes blue light.'), id: 0, links: [] }
+  Object.assign(b, {
+    concepts: [old],
+    states: { 0: { seen: ['old'] } },
+    chunkVersion: 2,
+    cursor: 1,
+    chunks: [b.text],
+  })
+  assert.equal(prepare(b).cursor, 0)
+  await analyzeNext(b, async () => ({
+    concepts: [
+      idea('Blue filter', old.quote),
+      idea('Red', 'Red glass blocks blue light.', { related: 'Blue' }),
+    ],
+  }))
+  assert.equal(b.concepts[0], old)
+  assert.equal(b.concepts.length, 2)
+  assert.deepEqual(b.states[0].seen, ['old'])
+  assert.deepEqual(b.concepts[1].links, [0])
+})
+test('resume after reload and a changed batch size continues from the text cursor', async () => {
+  let b = book('Raw', 'First rule here.\nSecond rule here.\nThird rule here.')
+  const ask = async (_, input) => ({ concepts: input.source.split('\n').map((v) => idea(v, v)) })
+  await analyzeNext(b, ask, 1)
+  b = JSON.parse(JSON.stringify(b))
+  b.analysis.paused = true
+  assert.equal(await analyzeNext(b, ask), undefined)
+  b.analysis.paused = false
+  await analyzeNext(b, ask, 5, () => false)
+  assert.equal(b.analysis.cursor, 1)
+  await analyzeNext(b, ask, 5)
+  assert.equal(b.concepts.length, 3)
+  assert.equal(b.analysis.cursor, 3)
+})
+test('nested concept schema is validated for providers with or without schema support', async () => {
+  const b = book('Text', 'Light travels through a vacuum.')
+  let calls = 0
+  const ask = provider({ schema: true }, '', { calls: 0, ms: 0 }, async (_, opts) => {
+    const body = JSON.parse(opts.body)
+    const field = body.response_format.json_schema.schema.properties.concepts
+    assert.equal(field.type, 'array')
+    assert.equal(field.maxItems, 2)
+    assert.ok(field.items.required.includes('prerequisite'))
+    const row = idea('Light', b.text)
+    const concepts = [[row, row, row], [{ ...row, trap: 123 }], [row]][calls++]
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify({ concepts }) } }] }),
+    }
+  })
+  await analyzeNext(b, ask, 2)
+  assert.equal(calls, 3)
+  assert.equal(b.concepts.length, 1)
+})
+test('a model returning one idea for a three-line batch gets the uncovered lines separately', async () => {
+  let b = book('Lists', 'Blue transmits blue.\nRed transmits red.\nGreen transmits green.')
+  const ask = async (_, input) => {
+    const rows = input.source.split('\n')
+    const one = rows[1] || rows[0]
+    return { concepts: [idea(one, one)] }
+  }
+  await analyzeNext(b, ask)
+  assert.equal(progress(b).done, 1)
+  b = structuredClone(b)
+  await analyzeNext(b, ask)
+  await analyzeNext(b, ask)
+  assert.equal(b.concepts.length, 3)
+  assert.equal(progress(b).percent, 100)
+  assert.equal(await analyzeNext(b, ask), undefined)
+})
+test('flagged passages can be retried after a completed scan without duplicating valid entries', async () => {
+  const b = book('Source', 'A filter passes blue and blocks red.')
+  const blue = idea('Blue', 'A filter passes blue'),
+    red = idea('Red', 'blocks red.')
+  await analyzeNext(b, async () => ({ concepts: [blue, { ...red, quote: 'invented quote' }] }))
+  assert.equal(b.concepts.length, 1)
+  assert.equal(progress(b).failed, 1)
+  b.analysis.retry = b.analysis.failed.splice(0)
+  await analyzeNext(b, async () => ({ concepts: [blue, red] }))
+  assert.deepEqual(
+    b.concepts.map((c) => c.id),
+    [0, 1],
+  )
+  assert.equal(progress(b).failed, 0)
+})
+test('a copied misconception is removed and a retry can repair that field in place', async () => {
+  const b = book('Matter', 'A solid has a definite shape.')
+  await analyzeNext(b, async () => ({
+    concepts: [idea('Shape', b.text, { trap: b.text, conditions: b.text })],
+  }))
+  const c = b.concepts[0]
+  assert.equal(c.trap, '')
+  assert.equal(c.conditions, '')
+  assert.equal(progress(b).failed, 1)
+  b.analysis.retry = b.analysis.failed.splice(0)
+  await analyzeNext(b, async () => ({
+    concepts: [idea('Shape', b.text, { trap: 'Solids take the shape of every container.' })],
+  }))
+  assert.equal(b.concepts.length, 1)
+  assert.equal(b.concepts[0], c)
+  assert.match(c.trap, /Solids take/)
+  assert.equal(progress(b).failed, 0)
 })

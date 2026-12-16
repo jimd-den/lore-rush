@@ -81,6 +81,38 @@ examples have no generated discussion. To try it, select a world in Archive,
 enable a provider and open **View seminar**. The active question stays in
 place while the next case is prepared.
 
+## Source analysis
+
+With generation enabled, the active imported source is analyzed while the
+app is open, including in Archive and Atlas. The first verified concept can
+start Inquiry immediately. The scan can continue even if no question passes
+review or the question queue fills. Changing sources stops the old scan.
+Return to that source to resume. Bundled sources use their curated concepts.
+
+Use **Settings → Model & difficulty → Concepts per analysis request** to
+choose 1–5 (default 3). Smaller batches may help a model that truncates
+its output. Larger batches reduce calls when the model handles them well.
+A batch takes up to that many text units and at most 1,400 characters.
+Each unit is generally a sentence or list item. Long units are divided
+and short headings can accompany the next sentence. When only some units
+receive supporting quotes, the rest get one individual pass.
+
+The percentage measures scanned units, not the fraction of all possible
+ideas found. The provider can omit or misinterpret an idea. Every accepted
+concept needs a verbatim quote. Rules are deduplicated by normalized text,
+or by matching both name and quote. Prerequisites and related concepts are
+resolved by name within a batch and across earlier entries. The model sees
+up to 24 previous names. Different paraphrases may survive.
+
+**Pause analysis** saves the cursor and leaves questions available.
+**Resume analysis** reattempts an interrupted batch. Empty results, missing or copied misconceptions, and
+untraceable quotes flag batches for **Retry flagged passages**. Provider
+errors pause analysis at the affected batch. Completed batches survive a
+reload. The browser may suspend background work when the tab is inactive.
+Older imports are rescanned once after upgrade because their previous
+cursor cannot identify omitted concepts. Existing IDs and history stay
+in place.
+
 ## Generation and privacy
 
 Generation starts disabled. To study new text, open Settings → Model & difficulty,
@@ -91,7 +123,7 @@ CORS settings. An HTTPS deployment may block insecure endpoints. Enable strict
 schema requests only when the provider supports them.
 
 Enabling inference can incur charges. Only use endpoints you trust with the
-selected source passages, extracted principles, active world details and example
+entire active source in batches, extracted principles, active world details and example
 questions. The app never sends your reflection text or learner history as a log.
 No analytics service. A separate verification call to the same model can still
 make the same error. Inspect the supplied evidence, especially on contested topics.
@@ -118,15 +150,14 @@ ranks, slot machine, web expansion and mandatory end-of-round activities.
 | js/storage.js | One IndexedDB library snapshot containing books, concepts, validated queues, sessions and settings |
 | js/demo.js and js/starter.js | Offline materials, examples, reusable worlds and labeled benchmark fixtures |
 | js/learner.js | Evidence, difficulty, interleaving and review dates |
-| js/engine.js | Passage compiler, misconception extraction, deterministic specification, world composition, provider, verifier and feedback |
+| js/compiler.js | Source segmentation, batch analysis, evidence checks, concept links and resume state |
+| js/engine.js | Deterministic specification, world composition, provider, verifier and feedback |
 | js/ui.js, js/art.js and js/report.js | Interaction, bounded background work, procedural SVG and local measures |
 
-The compiler takes short passages incrementally, extracts one principle and
-an exact quote per passage, then asks for one likely misconception. Links
-resolve against known names. The app chooses the strategy, challenge and concept.
-Compilation is cached per passage. Each successful first attempt for a
-compiled concept uses three independent calls. Compiling a new passage
-adds two calls. Schema and transport retries can add more.
+Two independent async loops handle the active source. Analysis makes one
+request per batch for ideas, evidence, misconceptions and links. Inquiry
+only consumes compiled concepts. Its first successful attempt takes three
+requests. Schema and transport retries can add calls to either loop.
 
 1. **Create**. JavaScript selects a concept, task, difficulty, target truth,
    evidence, related rule when appropriate, and setting. The writer renders
@@ -144,7 +175,7 @@ adds two calls. Schema and transport retries can add more.
 The first content rejection returns a draft and objection to the writer.
 A second failure switches strategy, discards the conversation and preserves
 the target unless two verdict mismatches trigger a new target. A changed target requires a new draft and fresh checks. An identical draft skips the critic. After three unsuccessful
-rounds, a remaining refill slot can try another concept or uncompiled passage.
+rounds, a remaining refill slot can try another compiled concept.
 A successful alternate ends the refill and clears the deferral. No learning
 evidence, review dates or attempt counts change when a case is deferred.
 If no alternative or budget remains, generation pauses. Provider failures
@@ -155,7 +186,7 @@ literal string placeholders. The local validator still checks exact shapes.
 The historical paired prediction experiment remains in pairs.mjs for comparison.
 No counterfactual or separate scenario-planning calls run during study.
 
-One background worker aims for three fresh questions, with at most three
+The inquiry worker aims for three fresh questions, with at most three
 jobs per refill and three rounds per job. Revisions and skipped source
 fragments can increase cost. Malformed output gets up to two corrections at the
 same step. HTTP 429 and 5xx responses get two delayed retries. Refusals,

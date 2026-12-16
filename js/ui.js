@@ -1,3 +1,4 @@
+import { prepare, progress, analyzeNext } from './compiler.js'
 import { bindTheme } from './theme.js'
 import { styles, matchesStyle, bindStyles } from './styles.js'
 import { book } from './storage.js'
@@ -80,12 +81,139 @@ export function mount({ data, save }) {
     if (page === 2) atlas()
     save()
   }
+  let analysisJob
+  function showAnalysis() {
+    const box = $(['inquiryAnalysis', 'archiveAnalysis', 'atlasAnalysis'][page])
+    const a = b.analysis
+    const { done, total, percent, failed } = progress(b)
+    if (!a) {
+      box.onclick = null
+      box.textContent = page === 2 ? 'Bundled source · ' + quantity(b.concepts.length, 'concept') : ''
+      return
+    }
+    const pending = done < total || a.retry?.length
+    const status = a.error
+      ? 'Paused · ' + escape(a.error)
+      : a.paused
+        ? 'Paused'
+        : !pending
+          ? 'Scan complete'
+          : !ready()
+            ? 'Waiting for model'
+            : a.retry?.length
+              ? 'Rechecking passages'
+              : 'Scanning'
+    if (!page && !pending && !failed) {
+      box.replaceChildren()
+      return
+    }
+    box.innerHTML =
+      '<div>Source analysis · ' +
+      percent +
+      '% · ' +
+      status +
+      '</div>' +
+      '<progress aria-label="Source analysis" value="' +
+      done +
+      '" max="' +
+      Math.max(1, total) +
+      '"></progress>' +
+      '<span>' +
+      done +
+      ' / ' +
+      total +
+      ' text units · ' +
+      quantity(b.concepts.length, 'concept') +
+      ' discovered</span>' +
+      (failed ? ' · ' + failed + (failed === 1 ? ' batch' : ' batches') + ' to review' : '') +
+      (pending && ready()
+        ? '<button data-scan="toggle">' +
+          (a.paused || a.error ? 'Resume analysis' : 'Pause analysis') +
+          '</button>'
+        : '') +
+      (failed && ready() && !a.retry?.length
+        ? '<button data-scan="retry">Retry flagged passages</button>'
+        : '')
+    box.onclick = (e) => {
+      const action = e.target.dataset.scan
+      if (!action) return
+      if (action === 'retry') {
+        a.retry = a.failed.splice(0)
+        a.paused = false
+      } else a.paused = !(a.error || a.paused)
+      delete a.error
+      stopAnalysis()
+      save()
+      if (!page && !b.concepts.length) inquiry()
+      scan()
+    }
+  }
+  function stopAnalysis() {
+    analysisJob?.abort()
+    analysisJob = undefined
+  }
+  async function scan() {
+    const current = b,
+      a = prepare(current)
+    showAnalysis()
+    if (
+      !a ||
+      !ready() ||
+      a.paused ||
+      a.error ||
+      analysisJob ||
+      (!a.retry?.length && !a.remaining?.length && a.cursor >= a.units.length)
+    )
+      return
+    const job = (analysisJob = new AbortController())
+    const active = () => analysisJob === job && b === current
+    const send = (url, options) =>
+      fetch(url, { ...options, signal: AbortSignal.any([job.signal, options.signal]) })
+    const ask = provider(cfg, key(), m, send)
+    try {
+      while (active()) {
+        const first = !current.concepts.length
+        const result = await analyzeNext(current, ask, cfg.batchSize, active)
+        if (!result || !active()) break
+        save()
+        showAnalysis()
+        if (page === 2 && result.added) atlas()
+        if (page === 1)
+          $('sources').querySelector('[data-count="' + data.active + '"]').textContent = quantity(
+            b.concepts.length,
+            'concept',
+          )
+        if (first && result.added && !page) {
+          inquiry()
+          prefetch()
+        }
+        if (result.added && pausedJob?.waitingForConcept) {
+          current.deferred = [pausedJob.session.concept.id]
+          pausedJob = undefined
+          failure = ''
+          showStatus()
+          prefetch()
+        }
+      }
+    } catch (error) {
+      if (active()) a.error = error.message
+    } finally {
+      if (active()) {
+        analysisJob = undefined
+        save()
+        showAnalysis()
+        if (!page && !current.concepts.length) inquiry()
+      }
+    }
+  }
   function go(i) {
     page = i
+    prepare(b)
     render()
     showStatus()
     window.scrollTo(0, 0)
     if (!page) prefetch()
+    scan()
   }
   nav.forEach((el, i) => (el.onclick = () => go(i)))
 
@@ -221,8 +349,6 @@ export function mount({ data, save }) {
 
   // The generation pipeline, named as it runs, so a pause is never a mystery.
   const stages = [
-    ['Extract', 'extracting a principle'],
-    ['Give one likely', 'finding the misconception'],
     ['Invent', 'creating the case'],
     ['Challenge', 'checking evidence and novelty'],
   ]
@@ -267,7 +393,7 @@ export function mount({ data, save }) {
   }
 
   async function prefetch(budget = 3, resume) {
-    if (busy || failure || !ready() || page) return
+    if (!b.concepts.length || busy || failure || !ready() || page) return
     const world = compose(data.worlds)
     // Bound spending even if the model reuses context labels or questions are skipped.
     const fresh = pool().filter(
@@ -287,6 +413,7 @@ export function mount({ data, save }) {
       current = b
     const session = resume?.session ?? seminar(cfg.model, styles(cfg))
     let accepted,
+      waitingForConcept = false,
       deferred = false
     activeJob = { book: current, session }
     let retry = true,
@@ -314,8 +441,6 @@ export function mount({ data, save }) {
             showStatus()
             return pending.then((result) => {
               if (version !== epoch) throw Error('Source or configuration changed')
-              if (result.rule) note(session, 'Principle', result.rule)
-              if (result.trap) note(session, 'Misconception', result.trap)
               return result
             })
           },
@@ -346,6 +471,7 @@ export function mount({ data, save }) {
         if (pause) {
           // Name the real reason: a quality reject (verdict mismatch, unclear
           // claim) is not a dead model, and questions already pooled still work.
+          waitingForConcept = !providerFailure && budget > 1 && current.concepts.length === 1
           failure = 'Paused while ' + stage + ' — ' + e.message.replace(/\.$/, '') + '.'
           retry = false
           break
@@ -354,7 +480,8 @@ export function mount({ data, save }) {
     }
     busy = false
     activeJob = undefined
-    pausedJob = failure && version === epoch ? { book: current, session, feedback } : undefined
+    pausedJob =
+      failure && version === epoch ? { book: current, session, feedback, waitingForConcept } : undefined
     if (version === epoch) current.latest = accepted ?? snapshot(session)
     save()
     if (version !== epoch) {
@@ -412,9 +539,15 @@ export function mount({ data, save }) {
         '</h2><p>' +
         (!ready()
           ? 'Connect a model in Settings to generate inquiries from this source.'
-          : failure
-            ? 'Generation paused. See the seminar for details.'
-            : 'Preparing a verified inquiry…') +
+          : !b.concepts.length
+            ? b.analysis?.error || b.analysis?.paused
+              ? 'Source analysis paused.'
+              : b.analysis?.cursor === b.analysis?.units.length
+                ? 'No supported concepts found. Retry flagged passages or check the source.'
+                : 'Looking for the first supported concept…'
+            : failure
+              ? 'Generation paused. See the seminar for details.'
+              : 'Preparing a verified inquiry…') +
         '</p>'
       actions.innerHTML =
         '<button id="setup" class="solid">Settings</button> <button id="back">Archive</button>' +
@@ -530,7 +663,7 @@ export function mount({ data, save }) {
       .map(
         (item, i) => `<article><div class="row"><h3>${escape(item.title)}</h3>
       <button data-index="${i}" class="accent">${b === item ? 'Resume' : 'Study'} ↗</button></div>
-      <small>${quantity(item.concepts.length, 'concept')} · ${quantity(counts(item).revisits, 'revisit')}</small><details><summary>Read source</summary><div style="white-space:pre-wrap">${escape(item.text)}</div></details></article>`,
+      <small><span data-count="${i}">${quantity(item.concepts.length, 'concept')}</span> · ${quantity(counts(item).revisits, 'revisit')}</small><details><summary>Read source</summary><div style="white-space:pre-wrap">${escape(item.text)}</div></details></article>`,
       )
       .join('')
     $('sources')
@@ -563,6 +696,7 @@ export function mount({ data, save }) {
     epoch++
     pausedJob = undefined
     failure = ''
+    stopAnalysis()
     data.active = i
     b = data.books[i]
     go(0)
@@ -598,14 +732,15 @@ export function mount({ data, save }) {
   }
   const quantity = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's')
   function atlas() {
+    const open = [...$('map').querySelectorAll('article details[open]')].map((d) => d.closest('article').id)
     const { attempts, explored, revisits } = counts(b)
+    const due = Object.values(b.states).filter((s) => s.due <= Date.now()).length
     $('map').innerHTML =
       '<small>' +
       escape(b.title) +
       '</small>' +
-      `<p>${explored} of ${quantity(b.concepts.length, 'concept')} explored · ${quantity(revisits, 'revisit')}</p>` +
+      `<p>${explored} of ${quantity(b.concepts.length, 'concept')} explored · ${quantity(revisits, 'revisit')} · ${due} due for review</p>` +
       constellation(b, escape) +
-      (b.concepts.length ? '' : '<p>Start an inquiry to map this source.</p>') +
       b.concepts
         .map((c) => {
           const s = b.states[c.id]
@@ -613,12 +748,13 @@ export function mount({ data, save }) {
           return `<article id="concept-${c.id}"><h3>${c.id + 1} · ${escape(c.name)}</h3>
         <div class="evidence" role="meter" aria-label="Learning evidence" aria-valuenow="${Math.round(mastery(s) * 100)}"><span style="width:${mastery(s) * 100}%"></span></div>
         <p>${s ? `${quantity(n, 'attempt')} · ${quantity(n - 1, 'revisit')} · ${quantity(s.seen.length, 'scenario')} · ${s.contexts.length} solved unaided · ${s.recalled ? 'explained' : 'retrieval pending'} · ${s.retained ? 'retained' : 'retention pending'} · ${s.due <= Date.now() ? 'Due now' : 'Review ' + new Date(s.due).toLocaleString()}` : 'Unexplored'}</p>
-        ${s?.misses ? '<p class="accent">Revisit this assumption — ' + escape(c.trap) + '</p>' : ''}
-        ${c.links.map((i) => `<a href="#concept-${i}">↔ ${escape(b.concepts[i].name)}</a>`).join(' &nbsp; ')}
-        <details><summary>Principle & evidence</summary>${escape(c.rule)}<p>${escape(c.conditions || '')}</p><blockquote>${escape(c.quote)}</blockquote></details></article>`
+        ${s?.misses && c.trap ? '<p class="accent">Revisit this assumption — ' + escape(c.trap) + '</p>' : ''}
+        ${c.links.map((i) => `<a href="#concept-${i}">${c.prerequisites?.includes(i) ? 'Requires' : '↔'} ${escape(b.concepts[i].name)}</a>`).join(' &nbsp; ')}
+        <details><summary>Principle & evidence</summary>${escape(c.rule)}<p>${escape(c.conditions === '-' ? '' : c.conditions || '')}</p><blockquote>${escape(c.quote)}</blockquote></details></article>`
         })
         .join('') +
       report(data)
+    for (const id of open) if ($(id)) $(id).querySelector('details').open = true
   }
   $('map').onclick = (e) => {
     const node = e.target.closest('a')
@@ -665,6 +801,8 @@ export function mount({ data, save }) {
       cfg[el.name] =
         el.type === 'checkbox' ? el.checked : el.type === 'number' ? el.valueAsNumber : el.value.trim()
     }
+    stopAnalysis()
+    if (b.analysis) delete b.analysis.error
     theme.commit()
     sessionStorage.setItem('lr-url', cfg.url)
     sessionStorage.setItem('lr-key', form.key.value.trim())
