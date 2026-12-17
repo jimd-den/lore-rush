@@ -1613,3 +1613,49 @@ test('illustrations only accept inline raster output from the chosen image model
   assert.equal(result.cost, 0.01)
   assert.equal(metrics.calls, 2)
 })
+
+import { reframe, validate as validateReply } from './js/engine.js'
+test('a new application resets blocked planning without losing focus or learner evidence', () => {
+  const b = practice(),
+    s = seminar()
+  s.concept = b.concepts[0]
+  s.spec = specify(b, s.concept)
+  const format = s.spec.format
+  s.rounds = [{}, {}]
+  s.history = [{ role: 'user', content: 'old' }]
+  reframe(s, 'The clue is missing.')
+  assert.notEqual(s.spec.format, format)
+  assert.equal(s.concept, b.concepts[0])
+  assert.equal(s.rounds, undefined)
+  assert.equal(b.events.length, 0)
+  assert.match(s.recovery, /missing/)
+})
+test('long evidence and extended scene survive planning, review and explanation', async () => {
+  const clue = 'Both parcels are released at the same height. '.repeat(16)
+  validateReply({ clue, scene: clue, hint: clue }, { clue: 'string', scene: 'string', hint: 'string' })
+  const b = practice()
+  const q = await generate(b, b.concepts[0], '', async (task, input, shape) => {
+    if (shape.scene) return { ...example, scene: clue + example.scene }
+    if (shape.verdict) return verdict
+    return agree
+  })
+  assert.ok(q.q.length > 600)
+})
+test('a refill budget stops requests before another charge, including provider retries', async () => {
+  for (const allowance of [{ remaining: 1 }, { remaining: 4, limit: 0.01, spent: 0 }]) {
+    let calls = 0
+    const ask = provider(
+      {},
+      '',
+      { calls: 0, ms: 0, cost: 0, priced: 0 },
+      async () => {
+        calls++
+        return Response.json({ usage: { cost: 0.02 }, choices: [{ message: { content: 'invalid' } }] })
+      },
+      null,
+      { allowance },
+    )
+    await assert.rejects(ask('test', {}, { ok: 'boolean' }), /limit reached/)
+    assert.equal(calls, 1)
+  }
+})

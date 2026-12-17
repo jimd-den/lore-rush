@@ -1,12 +1,13 @@
 import { bindIllustrations } from './illustrations.js'
 import { bindLoreEditor } from './lore-editor.js'
-import { bindFree } from './free.js'
+import { bindFree, autoFree, isFree } from './free.js'
 import { prepare, progress, analyzeNext } from './compiler.js'
 import { bindTheme } from './theme.js'
 import { styles, matchesStyle, bindStyles } from './styles.js'
 import { book } from './storage.js'
 import { checkpoint, undoAnswer, record, mark, choose, mastery, counts } from './learner.js'
 import {
+  reframe,
   deferCase,
   ProviderError,
   ProposalRejected,
@@ -257,19 +258,16 @@ export function mount({ data, save }) {
     $('activity').textContent = [
       trace?.model,
       trace?.path,
-      latest && running ? 'Round ' + attemptNo + ' of 3 · ' + stage : '',
+      latest && running ? 'Round ' + attemptNo + ' of ' + (cfg.roundLimit || 5) + ' · ' + stage : '',
       latest && trace?.turns === newest()?.turns ? failure : '',
     ]
       .filter(Boolean)
       .join(' · ')
     const stepButton = $('retryStep')
-    stepButton.hidden = !(failure && pausedJob && !pausedJob.session.blocked && latest && !busy)
+    stepButton.hidden = !(failure && pausedJob && !busy)
     stepButton.onclick = () => {
-      const resume = pausedJob
-      pausedJob = undefined
-      failure = ''
-      showStatus()
-      prefetch(3, resume)
+      panel.close()
+      continueGeneration()
     }
     const log = $('transcript')
     const calls = trace?.exchanges || []
@@ -393,28 +391,29 @@ export function mount({ data, save }) {
   ]
   const stageOf = (task) =>
     stages.find(([prefix]) => task.startsWith(prefix))?.[1] ?? 'writing the hint and explanation'
+  function continueGeneration() {
+    if (busy || !failure) return
+    const resume = pausedJob
+    if (resume?.session.blocked) {
+      reframe(resume.session, resume.feedback || failure)
+      resume.session.blocked = false
+    }
+    if (resume) note(resume.session, 'Continue', 'New refill budget · ' + (cfg.callLimit || 24) + ' calls')
+    pausedJob = undefined
+    failure = ''
+    if (!b.current) render()
+    showStatus()
+    prefetch(undefined, resume)
+  }
   function showStatus() {
     discussion()
     const el = $('status')
     if (failure) {
       el.innerHTML =
-        escape(failure.slice(0, 140)) +
-        ' · ' +
-        pool().length +
-        ' ready ' +
-        (pausedJob && !pausedJob.session.blocked
-          ? '<button id="status-retry-step">Retry step</button> '
-          : '') +
-        '<button id="status-retry">Retry</button>'
-      if (pausedJob && !pausedJob.session.blocked)
-        $('status-retry-step').onclick = () => {
-          const resume = pausedJob
-          pausedJob = undefined
-          failure = ''
-          if (!b.current) render()
-          showStatus()
-          prefetch(3, resume)
-        }
+        '<button id="continueGeneration" class="solid">Continue</button> ' +
+        escape(failure.slice(0, 180)) +
+        ' <button id="status-retry">Start over</button>'
+      $('continueGeneration').onclick = continueGeneration
       $('status-retry').onclick = () => {
         pausedJob = undefined
         failure = ''
@@ -423,7 +422,15 @@ export function mount({ data, save }) {
       }
     } else if (busy)
       el.textContent =
-        'Generating — ' + stage + ' · attempt ' + attemptNo + ' of 3 · ' + pool().length + ' ready'
+        'Generating — ' +
+        stage +
+        ' · attempt ' +
+        attemptNo +
+        ' of ' +
+        (cfg.roundLimit || 5) +
+        ' · ' +
+        pool().length +
+        ' ready'
     else el.textContent = ''
     if (busy || failure) {
       const inspect = document.createElement('button')
@@ -433,7 +440,11 @@ export function mount({ data, save }) {
     }
   }
 
-  async function prefetch(budget = 3, resume) {
+  async function prefetch(
+    budget = cfg.queueSize || 3,
+    resume,
+    allowance = { remaining: cfg.callLimit || 24, limit: cfg.costLimit, spent: 0 },
+  ) {
     if (!b.concepts.length || busy || failure || !ready() || page) return
     if (b.focus && b.current) return
     if (b.focus) budget = 1
@@ -450,11 +461,17 @@ export function mount({ data, save }) {
       const s = b.states[id]
       return s?.repair && !fresh.some((q) => q.id === id && q.repairFor === s.last)
     })
-    if (fresh.length >= 3 && !needsRepair) return
+    if (!resume && fresh.length >= (cfg.queueSize || 3) && !needsRepair) return
     busy = true
     const version = epoch,
       current = b
     const session = resume?.session ?? seminar(cfg.model, styles(cfg), cfg.proctored !== false)
+    session.lengthGuide ??=
+      cfg.caseLength === 'Quick'
+        ? 'Prefer a brief scene that fits in a few lines.'
+        : cfg.caseLength === 'Detailed'
+          ? 'Use a short case study with several clues and a plausible competing interpretation.'
+          : 'Use as much context as needed to make the decision fair. Keep simple situations brief.'
     session.setting ??= compose(data.worlds, b.serial)
     if (b.focus && !resume) {
       session.concept = b.concepts[b.focus.id]
@@ -466,7 +483,8 @@ export function mount({ data, save }) {
     activeJob = { book: current, session }
     let retry = true,
       feedback = resume?.feedback || ''
-    for (let attempt = 0; attempt < 3 && version === epoch; attempt++) {
+    const rounds = cfg.roundLimit || 5
+    for (let attempt = 0; attempt < rounds && version === epoch; attempt++) {
       m.attempts++
       attemptNo = attempt + 1
       stage = 'starting'
@@ -478,8 +496,9 @@ export function mount({ data, save }) {
       showStatus()
 
       try {
-        const ask = provider(cfg, key(), m, fetch, session, {
+        const ask = provider({ ...cfg, model: session.model }, key(), m, fetch, session, {
           signal: inquiryController.signal,
+          allowance,
           notice: (text) => {
             if (version === epoch) $('inquiryLimit').textContent = text ? 'Inquiry · ' + text : ''
           },
@@ -503,6 +522,10 @@ export function mount({ data, save }) {
         if (version !== epoch) break
         accepted = q.seminar
         current.pool.push(q)
+        if (current.recovery?.[q.id]) delete current.recovery[q.id].after
+        const stats = (m.models ??= {})
+        const model = (stats[session.model] ??= { accepted: 0, rejected: 0 })
+        model.accepted++
         m.latency = (m.latency || 0) + Date.now() - session.started
         m.valid = (m.valid || 0) + 1
         failure = ''
@@ -511,13 +534,51 @@ export function mount({ data, save }) {
         if (version !== epoch) break
         const providerFailure = e instanceof ProviderError
         const rejected = e instanceof ProposalRejected
-        if (rejected) session.blocked = true
-        if ((rejected || attempt === 2) && !providerFailure && budget > 1 && deferCase(current, session)) {
-          m.invalid++
-          deferred = true
-          break
+        const exhausted = attempt + 1 >= rounds
+        const recoverable =
+          providerFailure &&
+          /Malformed model output|Missing model output|Invalid JSON response|ran out of output budget/.test(
+            e.message,
+          )
+        const pause = exhausted || (providerFailure && !recoverable)
+        const stats = (current.recovery ??= {})
+        const entry = (stats[session.concept?.id ?? 'unknown'] ??= { failures: 0 })
+        entry.failures++
+        entry.reason = e.message
+        entry.stage = stage
+        entry.time = Date.now()
+        if (!providerFailure || recoverable) {
+          const models = (m.models ??= {})
+          const result = (models[session.model] ??= { accepted: 0, rejected: 0 })
+          result.rejected++
+          const fallback = models[autoFree]
+          if (
+            cfg.qualitySwitch &&
+            cfg.url === openRouter &&
+            isFree(session.model) &&
+            session.model !== autoFree &&
+            attempt >= 1 &&
+            (!fallback ||
+              (fallback.accepted + 1) / (fallback.rejected + 1) >=
+                (result.accepted + 1) / (result.rejected + 1))
+          ) {
+            note(session, 'Recovery', 'Trying Auto free after repeated failures on ' + session.model)
+            session.model = autoFree
+          }
         }
-        const pause = rejected || attempt === 2 || providerFailure
+        if (!providerFailure && exhausted) {
+          entry.after = current.events.length + 2
+          session.blocked = true
+          if (budget > 1 && deferCase(current, session)) {
+            m.invalid++
+            deferred = true
+            break
+          }
+        }
+        if (!pause && (rejected || (!providerFailure && attempt === 2))) {
+          reframe(session, e.message)
+          session.setting = compose(data.worlds, b.serial + attempt)
+        }
         note(session, pause ? 'Paused' : 'Needs revision', e.message)
         m.invalid++
         console.warn(e)
@@ -547,7 +608,12 @@ export function mount({ data, save }) {
     }
     if (!page && !b.current) render()
     showStatus()
-    if (retry && !session.recovered && budget > 1 && (deferred || fresh.length < 2)) prefetch(budget - 1)
+    if (
+      retry &&
+      budget > 1 &&
+      (deferred || (allowance.remaining > 0 && fresh.length + 1 < (cfg.queueSize || 3)))
+    )
+      prefetch(budget - 1, undefined, allowance)
   }
   function switchMode(id) {
     invalidate()
@@ -612,6 +678,7 @@ export function mount({ data, save }) {
       if (b.current) b.recent = [b.current.q, ...b.recent].slice(0, 24)
     }
     const q = b.current
+    scene.classList.toggle('longCase', (q?.q.length || 0) > 280)
     const feedback = theme.question(q)
     const mode = $('mode')
     mode.hidden = !b.focus && !b.skipped
@@ -652,17 +719,9 @@ export function mount({ data, save }) {
               ? 'Generation paused. See the seminar for details.'
               : 'Preparing a verified inquiry…') +
         '</p>'
-      actions.innerHTML =
-        '<button id="setup" class="solid">Settings</button> <button id="back">Archive</button>' +
-        (failure ? '<button id="retry">Retry</button>' : '')
+      actions.innerHTML = '<button id="setup">Settings</button> <button id="back">Archive</button>'
       $('setup').onclick = () => $('settings').click()
       $('back').onclick = () => go(1)
-      if ($('retry'))
-        $('retry').onclick = () => {
-          failure = ''
-          render()
-          prefetch()
-        }
       return
     }
     const c = b.concepts[q.id],
@@ -800,6 +859,7 @@ export function mount({ data, save }) {
       Concepts: b.concepts,
       'Learning state': b.states,
       Attempts: b.events,
+      'Generation failures': b.recovery || {},
       Cases: b.pool,
       Analysis: b.analysis ?? {},
       'Latest seminar': b.latest ?? {},

@@ -122,8 +122,8 @@ The app makes separate requests to the configured provider for each role.
 The practitioner proposes a decision, observation and stakes. The proctor
 can approve it with guidance or challenge it. The practitioner gets one
 reply with the exact objection and prior proposal, followed by a fresh
-review. An unchanged decision and clue end the discussion early. Two
-failed proposals defer the concept when alternatives are available.
+review. An unchanged decision and clue end the discussion early. A rejected
+proposal pair starts a different application if recovery rounds remain.
 The writer receives the approved proposal and proctor guidance. The blind
 critic receives neither. Only the writer can request web search.
 
@@ -257,7 +257,7 @@ only consumes compiled concepts. Proctor review adds two requests for a
 first-pass approval or four for a revised approval. That makes five or
 seven requests for a case that passes on the first draft. Disable review
 for the three-request path. Schema, transport and draft retries can add
-calls. Retry step resumes interrupted proposals and reviews in the open tab.
+calls. Continue resumes interrupted proposals and reviews in the open tab.
 
 1. **Create**. JavaScript selects a concept, task, difficulty, target truth,
    evidence, related rule when appropriate, and setting. The writer first names a real use, the
@@ -282,27 +282,31 @@ calls. Retry step resumes interrupted proposals and reviews in the open tab.
 
 The first content rejection returns a draft and objection to the writer.
 A second failure switches strategy, discards the conversation and preserves
-the target unless two verdict mismatches trigger a new target. A changed target requires a new draft and fresh checks. An identical draft skips the critic. After three unsuccessful
-rounds, a remaining refill slot can try another compiled concept.
-A successful alternate ends the refill and clears the deferral. No learning
-evidence, review dates or attempt counts change when a case is deferred.
-If no alternative or budget remains, generation pauses. Provider failures
-pause separately and keep the current draft or verdict for Retry step.
+the target unless two verdict mismatches trigger a new target. A changed target requires a new draft and fresh checks. An identical draft skips the critic. After exhausting recovery rounds, another compiled concept can fill the
+queue. Deferred topics become eligible for priority recovery after two more
+answers. Manual focus stays on the selected concept.
 
-The provider lists field names, boolean types and permitted choices without
-literal string placeholders. The local validator still checks exact shapes.
-The historical paired prediction experiment remains in pairs.mjs for comparison.
-The optional planning exchange does not require a counterfactual pair.
+**Continue** in Inquiry or Seminar grants a new refill budget. It resumes a
+failed provider step or changes the application after a quality rejection.
+**Start over** discards the pending work. A reload retains the discussion
+but clears the in-memory job. Archive → Inspect local data includes per-concept
+failure summaries and model outcomes under Metrics.
 
-The inquiry worker aims for three fresh questions, with at most three
-jobs per refill and three rounds per job. Revisions and skipped source
-fragments can increase cost. Malformed output gets up to two corrections at the
-same step. HTTP 429 and 5xx responses get two delayed retries. Refusals,
-connection failures and exhausted retries pause the job. The seminar shows
-the stage, field errors and earlier checks. Use **Retry step** to resume
-the in-memory session or **Retry** for a new job. Some checks may rerun.
-A reload retains the saved discussion and clears the resumable job.
-Provider failures do not skip passages or populate case failure memory. Cached questions remain
+Settings → Model & difficulty defaults to three ready questions, five rounds
+per case and 24 provider calls per refill including retries. Each refill can
+try up to the configured queue size in jobs. A reported-cost threshold is
+optional and applies after each call. A call can exceed the threshold.
+Missing price information stops the next cost-limited call. These limits
+exclude source analysis, illustrations and lore generation. Optional quality
+switching compares acceptance and rejection counts for named free models
+and Auto free. The latter may route back to the original model.
+
+Settings → Question & answer styles offers Adaptive, Quick and Detailed.
+The old 240-character total and 20-word planning limits are removed.
+A 2,400-character per-field guard bounds scene, claim, clue, hint and
+review excerpts. Longer cases get a smaller illustration and left-aligned text.
+
+Provider failures do not count as learner mistakes. Cached questions remain
 available. A first uncached source can take time. The current question stays
 visible when worlds change.
 

@@ -18,6 +18,9 @@ export function validate(value, shape) {
   else {
     for (const [k, type] of Object.entries(shape)) {
       const field = value[k]
+      const max = ['scene', 'claim', 'clue', 'detail', 'decision', 'hint', 'challenge'].includes(k)
+        ? 2400
+        : 600
       if (type.items) {
         if (!Array.isArray(field) || field.length > type.max)
           problems.push(k + ' must be an array of up to ' + type.max + ' items')
@@ -31,12 +34,14 @@ export function validate(value, shape) {
       if (
         !Object.hasOwn(value, k) ||
         typeof field !== type ||
-        (type === 'string' && (!field.trim() || field.length > 600))
+        (type === 'string' && (!field.trim() || field.length > max))
       )
         problems.push(
           k +
             ' must be ' +
-            (type === 'boolean' ? 'true or false without quotes' : 'a nonempty string up to 600 characters'),
+            (type === 'boolean'
+              ? 'true or false without quotes'
+              : 'a nonempty string up to ' + max + ' characters'),
         )
     }
     if (Object.keys(value).some((k) => !Object.hasOwn(shape, k))) problems.push('remove extra fields')
@@ -93,7 +98,7 @@ export function provider(
   metrics,
   send = fetch,
   session,
-  { gate = sharedLimits, signal, notice } = {},
+  { gate = sharedLimits, signal, notice, allowance } = {},
 ) {
   const { url, model, schema, temperature, thinking, webSearch } = settings
   const router = url === openRouter
@@ -145,6 +150,17 @@ export function provider(
           throw new ProviderError(error.message)
         }
       }
+      if (allowance) {
+        if (allowance.limit && (allowance.unknown || allowance.spent >= allowance.limit))
+          throw new ProviderError(
+            allowance.unknown
+              ? 'Provider did not report cost. Continue to grant a fresh budget'
+              : 'Reported cost limit reached',
+          )
+        if (allowance.remaining <= 0)
+          throw new ProviderError('Call limit reached. Continue to allow another batch')
+        allowance.remaining--
+      }
       const start = Date.now()
       const exchange = { messages: [...messages], heat }
       if (router) {
@@ -190,10 +206,11 @@ export function provider(
         const data = await res.json()
         if (router && typeof data?.model === 'string') exchange.servedBy = data.model
         if (typeof data?.usage?.cost === 'number') {
+          if (allowance) allowance.spent = (allowance.spent || 0) + data.usage.cost
           metrics.cost += data.usage.cost
           metrics.priced++
           exchange.cost = data.usage.cost
-        }
+        } else if (allowance) allowance.unknown = true
         if (search && Array.isArray(data.choices?.[0]?.message?.annotations)) {
           exchange.sources = data.choices[0].message.annotations
             .map((a) => a?.url_citation?.url)

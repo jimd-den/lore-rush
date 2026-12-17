@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lore Rush</title>
-  <link rel="stylesheet" href="style.css?v=20261216-11" />
+  <link rel="stylesheet" href="style.css?v=20261216-12" />
   <header>
     <strong aria-label="Lore Rush"
       ><svg width="34" height="34" viewBox="-18 -18 36 36" fill="none" stroke="currentColor">
@@ -90,6 +90,8 @@
       <details id="flavors">
         <summary>Question &amp; answer styles</summary>
         <p>Explanations start from scratch. Choose ELI5 for a longer everyday example or Caveman for tiny, concrete steps. Active instructions go to your model. Current and bundled cases stay unchanged.</p>
+        <label>Case length<select name="caseLength"><option>Adaptive</option><option>Quick</option><option>Detailed</option></select></label>
+        <p>These are writing preferences. Longer clues are welcome when the evidence needs room.</p>
         <div id="styleFields"></div>
       </details>
       <details><summary>Controls</summary><p>Swipe left for false or right for true. Swipe up after feedback to continue. Use ← or F, → or T, ↑ or Enter, H for a hint, S to skip and M for the case seminar.</p></details>
@@ -101,6 +103,11 @@
         <label><input type="checkbox" name="enabled" /> Enable generation</label>
         <label><input type="checkbox" name="proctored" checked /> Proctor review</label>
         <p>A practitioner proposes a decision. A proctor can ask for one revision before writing begins. Adds 2–4 model calls per new case, plus any retries. Follow the exchange in Seminar.</p>
+        <label>Ready questions (1–6)<input name="queueSize" type="number" min="1" max="6" value="3" required /></label>
+        <label>Recovery rounds per case (1–10)<input name="roundLimit" type="number" min="1" max="10" value="5" required /></label>
+        <label>Model calls per inquiry refill (5–100)<input name="callLimit" type="number" min="5" max="100" value="24" required /></label>
+        <label>Pause refill at reported USD (0 disables)<input type="number" name="costLimit" min="0" step="0.001" value="0" required /></label>
+        <p>Checked after each billed call. A call can exceed this amount. Missing cost data pauses a cost-limited refill. Includes retries. Continue grants a fresh refill budget. Source scans and illustrations are separate.</p>
         <label>Concepts per analysis request (1–5)<input name="batchSize" type="number" min="1" max="5" required /></label>
         <label>Chat completions URL<input required type="url" name="url" /></label>
         <label>Model<input name="model" /></label>
@@ -119,6 +126,7 @@
           </select></label>
           <button id="refreshModels" type="button" class="accent">Refresh free models ↻</button>
           <small id="catalogStatus" role="status"></small>
+          <label><input name="qualitySwitch" type="checkbox" /> Try another free model after repeated quality failures</label>
           <label><input name="freeSwitch" type="checkbox" checked /> Switch to Auto free on model limits</label>
           <p>For a selected :free model, allow another free model to handle the same step. Shared limits still require a wait. Web search can cost extra.</p>
           <label><input name="thinking" type="checkbox" /> Thinking · OpenRouter</label>
@@ -139,32 +147,32 @@
     <div class="row"><h2 id="seminarTitle">Case seminar</h2><button id="dismiss">Close ×</button></div>
     <div class="row"><button id="currentCase">This inquiry</button><button id="latestCase">Latest generation</button></div>
     <p id="activity" role="status"></p>
-    <button id="retryStep" hidden>Retry step</button>
+    <button class="solid" id="retryStep" hidden>Continue</button>
     <div id="telemetry" hidden><span id="stats"></span><button id="inspect" aria-pressed="false">Inspect calls</button></div>
     <div id="transcript"></div>
   </dialog>
   <script type="importmap">
       { "imports": {
-        "./js/art.js": "./js/art.js?v=20261216-11",
-        "./js/demo.js": "./js/demo.js?v=20261216-11",
-        "./js/compiler.js": "./js/compiler.js?v=20261216-11",
-        "./js/free.js": "./js/free.js?v=20261216-11",
-        "./js/engine.js": "./js/engine.js?v=20261216-11",
-        "./js/lore.js": "./js/lore.js?v=20261216-11",
-        "./js/learner.js": "./js/learner.js?v=20261216-11",
-        "./js/main.js": "./js/main.js?v=20261216-11",
-        "./js/report.js": "./js/report.js?v=20261216-11",
-        "./js/revisits.js": "./js/revisits.js?v=20261216-11",
-        "./js/starter.js": "./js/starter.js?v=20261216-11",
-        "./js/storage.js": "./js/storage.js?v=20261216-11",
-        "./js/styles.js": "./js/styles.js?v=20261216-11",
-        "./js/theme.js": "./js/theme.js?v=20261216-11",
-        "./js/provider.js": "./js/provider.js?v=20261216-11",
-        "./js/seminar.js": "./js/seminar.js?v=20261216-11",
-        "./js/illustrations.js": "./js/illustrations.js?v=20261216-11",
-        "./js/lore-editor.js": "./js/lore-editor.js?v=20261216-11",
-        "./js/ui.js": "./js/ui.js?v=20261216-11"
+        "./js/art.js": "./js/art.js?v=20261216-12",
+        "./js/demo.js": "./js/demo.js?v=20261216-12",
+        "./js/compiler.js": "./js/compiler.js?v=20261216-12",
+        "./js/free.js": "./js/free.js?v=20261216-12",
+        "./js/engine.js": "./js/engine.js?v=20261216-12",
+        "./js/lore.js": "./js/lore.js?v=20261216-12",
+        "./js/learner.js": "./js/learner.js?v=20261216-12",
+        "./js/main.js": "./js/main.js?v=20261216-12",
+        "./js/report.js": "./js/report.js?v=20261216-12",
+        "./js/revisits.js": "./js/revisits.js?v=20261216-12",
+        "./js/starter.js": "./js/starter.js?v=20261216-12",
+        "./js/storage.js": "./js/storage.js?v=20261216-12",
+        "./js/styles.js": "./js/styles.js?v=20261216-12",
+        "./js/theme.js": "./js/theme.js?v=20261216-12",
+        "./js/provider.js": "./js/provider.js?v=20261216-12",
+        "./js/seminar.js": "./js/seminar.js?v=20261216-12",
+        "./js/illustrations.js": "./js/illustrations.js?v=20261216-12",
+        "./js/lore-editor.js": "./js/lore-editor.js?v=20261216-12",
+        "./js/ui.js": "./js/ui.js?v=20261216-12"
       } }
     </script>
-    <script type="module" src="js/main.js?v=20261216-11"></script>
+    <script type="module" src="js/main.js?v=20261216-12"></script>
 </html>

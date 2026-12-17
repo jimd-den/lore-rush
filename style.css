@@ -973,3 +973,21 @@ summary::marker {
   color: var(--accent);
   font-weight: 550;
 }
+#status #continueGeneration {
+  display: block;
+  margin: 0 auto 10px;
+  color: var(--paper);
+  background: var(--accent);
+  min-width: 12rem;
+}
+#scene.longCase h1 {
+  font-size: calc(clamp(19px, 4.9vw, 28px) * var(--scale));
+  line-height: 1.42;
+  max-width: 52ch;
+  text-align: start;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+#scene.longCase .art {
+  height: calc(12svh * var(--size));
+}
