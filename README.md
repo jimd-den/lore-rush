@@ -219,13 +219,21 @@ only consumes compiled concepts. Its first successful attempt takes three
 requests. Schema and transport retries can add calls to either loop.
 
 1. **Create**. JavaScript selects a concept, task, difficulty, target truth,
-   evidence, related rule when appropriate, and setting. The writer renders
-   a short scene and claim. The app checks length, copying, topical and
+   evidence, related rule when appropriate, and setting. The writer first names a real use, the
+   decision maker and the consequence of an error. Seminar shows this plan.
+   The learner sees the scene and one claim. First encounters ask for a
+   concrete clue accessible without technical vocabulary. Later prompts
+   rotate through evidence, competing explanations, assumptions, measurement
+   and whose interests the decision serves. The app checks length, copying, topical and
    world references, controlled comparisons and duplicate contexts.
 2. **Challenge**. A fresh request sees the evidence, the case and recent
    scenarios. It receives no target, author history, custom style or lore
    brief. The critic returns TRUE, FALSE, UNCLEAR, TRIVIA or REPEAT with a
-   reason. Only a matching definite verdict advances. Analogies without
+   reason. The critic must quote the observation from the scene and the
+   proposed action or outcome from the claim. It receives no proposed use.
+   The app checks both quotes and blocks explanations embedded in claims.
+   These checks are heuristics. They cannot guarantee a case is realistic
+   or understandable to every learner. Only a matching definite verdict advances. Analogies without
    shared vocabulary also need exact excerpts from both texts in this call.
 3. **Explain**. A fresh request generates a hint, explanation and implication.
    Its assessment of whether the explanation supports the claim must match

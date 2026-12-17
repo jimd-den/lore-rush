@@ -190,7 +190,7 @@ test('an ungroundable passage is skipped, not retried forever', async () => {
         scene: 'A harbor keeper needs two liters filtered daily.',
         claim: 'A single zebra mussel can manage that volume.',
       }
-    if ('verdict' in shape) return verdict
+    if ('verdict' in shape) return { ...verdict, detail: 'two liters', decision: 'manage that volume' }
     if ('hint' in shape)
       return {
         supported: false,
@@ -279,6 +279,7 @@ test('attempts survive reload and a revisit needs a new context even if the old 
 })
 
 const example = {
+  use: 'A librarian deciding whether to stagger two deliveries to avoid a collision.',
   scene: 'Mira opens paired latches in the vacuum chute at the same height.',
   claim: 'Her heavy atlas will land before the loose page.',
   context: 'library chute',
@@ -290,7 +291,12 @@ const agree = {
   takeaway: 'Check for air before predicting a winner.',
   supported: false,
 }
-const verdict = { verdict: 'FALSE', reason: 'The masses accelerate equally.' }
+const verdict = {
+  detail: 'same height',
+  decision: 'will land before',
+  verdict: 'FALSE',
+  reason: 'The masses accelerate equally.',
+}
 function practice() {
   return { ...lunar, serial: 0, states: {}, level: 0.2, events: [], recent: [] }
 }
@@ -307,6 +313,7 @@ test('a valid conceptual analogy without shared vocabulary can pass using quoted
         ...verdict,
         evidence: 'regardless of mass',
         detail: 'a silk scarf and a stone',
+        decision: 'touches down first',
         relationship: 'Their different weights do not affect acceleration.',
       }
     if (task.startsWith('Invent')) return draft
@@ -516,7 +523,7 @@ test('create, challenge, explain take three calls with no target, style or lore 
       }
       if (task.startsWith('Challenge')) {
         assert.equal(history, undefined)
-        assert.deepEqual(Object.keys(input).sort(), ['case', 'passage', 'priorCases'])
+        assert.deepEqual(Object.keys(input).sort(), ['claim', 'passage', 'priorCases', 'scene'])
         return verdict
       }
       assert.equal(input.writingStyle, 'brief')
@@ -550,7 +557,13 @@ test('a definition can yield a classified transfer without a counterfactual', as
           scene: 'A seller accepts only multiples of half a carrot.',
           claim: 'A transfer of one carrot is a single quantum.',
         }
-      if (shape.verdict) return { verdict: 'FALSE', reason: 'Two half-carrot units are transferred.' }
+      if (shape.verdict)
+        return {
+          verdict: 'FALSE',
+          detail: 'half a carrot',
+          decision: 'a single quantum',
+          reason: 'Two half-carrot units are transferred.',
+        }
       return { ...agree, why: 'One carrot is two minimum transfers.' }
     },
     '',
@@ -745,7 +758,8 @@ test('changing a decisive word on repair still earns a new blind check', async (
       async (task, input, shape) => {
         if (shape.scene)
           return checks ? example : { ...example, claim: example.claim.replace('will land', 'will not land') }
-        if (shape.verdict) return ++checks === 1 ? { ...verdict, verdict: 'TRUE' } : verdict
+        if (shape.verdict)
+          return ++checks === 1 ? { ...verdict, decision: 'will not land', verdict: 'TRUE' } : verdict
         return agree
       },
       '',
@@ -781,7 +795,9 @@ test('two verdict mismatches switch the next target, never the rejected answer',
         }
         if (shape.verdict) {
           checks++
-          return { ...verdict, verdict: 'TRUE' }
+          return checks === 3
+            ? { ...verdict, detail: 'equal height', decision: 'arrive together', verdict: 'TRUE' }
+            : { ...verdict, verdict: 'TRUE' }
         }
         return { ...agree, supported: true }
       },
@@ -1260,4 +1276,111 @@ test('the writer sees the selected lore excerpt but the judge sees only the case
   )
   assert.equal(result.world, 'stable-world-key')
   assert.ok(result.seminar.turns.some((t) => t.text === s.setting))
+})
+
+import { playable } from './js/engine.js'
+test('the welding example fails before review and stays out of saved queues', async () => {
+  const draft = {
+    scene:
+      'Bugs fires an electron beam at a welded seam in the Looney Tunes lab; it scatters and won’t focus.',
+    claim:
+      'That failure doesn’t show strong-force interaction—electrons are first-generation leptons and don’t feel it.',
+    context: 'lab',
+  }
+  const b = practice(),
+    s = seminar()
+  let calls = 0
+  await assert.rejects(
+    generate(
+      b,
+      b.concepts[0],
+      '',
+      async () => {
+        calls++
+        return draft
+      },
+      '',
+      s,
+    ),
+    /gives away/,
+  )
+  assert.equal(calls, 1)
+  assert.match(s.history[1].content, /Move the explanation/)
+  assert.equal(playable({ q: draft.scene + ' ' + draft.claim, world: 'lab' }), false)
+})
+test('first encounter supplies a clue and tests a practical action without asking for particle vocabulary', async () => {
+  const rule = 'Electrons do not interact directly through the strong force.'
+  const c = { name: 'Electron classification', rule, quote: rule, id: 0, links: [] }
+  const b = { ...practice(), level: 0.9, concepts: [c], pool: [] }
+  const q = await generate(b, c, 'characters=Bugs', async (task, input, shape) => {
+    if (shape.scene) {
+      assert.match(task, /zero background/)
+      return {
+        scene:
+          'Bugs is checking a simulation of two electrons pushing apart. Electrons ignore the strong force.',
+        claim: 'Turning off only that force will stop them moving apart.',
+        context: 'simulation',
+      }
+    }
+    if (shape.verdict)
+      return {
+        ...verdict,
+        detail: 'Electrons ignore the strong force',
+        decision: 'stop them moving apart',
+        reason: 'The force being disabled cannot directly cause this motion.',
+      }
+    return {
+      ...agree,
+      basics: 'A simulation models what happens.',
+      why: 'The switch changes a force these electrons ignore.',
+      takeaway: 'Change a cause that can affect the particles.',
+    }
+  })
+  assert.equal(q.a, false)
+  assert.ok(q.seminar.turns.some((t) => t.speaker === 'Practical check'))
+})
+test('a correct verdict with a fabricated clue or a copied conclusion fails', async () => {
+  for (const detail of ['a magnet', example.claim]) {
+    const b = practice()
+    await assert.rejects(
+      generate(b, b.concepts[0], '', async (task, input, shape) =>
+        shape.scene ? example : { ...verdict, detail },
+      ),
+      /Separate the clue/,
+    )
+  }
+})
+
+test('the writer plans a real decision before applying lore and the blind critic never sees the plan', async () => {
+  const b = practice()
+  const draft = {
+    use: 'Check a lab sorting system before paying for unreliable measurements.',
+    scene:
+      'Mira must sort heavy parcels from light ones. In her airless delivery chute, all parcels dropped together from the same height land together.',
+    claim: 'A timer alone can sort the parcels by mass.',
+    context: 'parcel inspection',
+  }
+  const q = await generate(b, b.concepts[0], 'characters=Mira', async (task, input, shape) => {
+    if (shape.scene) {
+      assert.equal(Object.keys(shape)[0], 'use')
+      assert.match(task, /actually use this idea in real life/)
+      return draft
+    }
+    if (shape.verdict) {
+      assert.equal(input.use, undefined)
+      assert.match(task, /plausible real decision/)
+      return { ...verdict, detail: 'land together', decision: 'sort the parcels by mass' }
+    }
+    return agree
+  })
+  assert.ok(q.seminar.turns.some((t) => t.speaker === 'Real-world use' && t.text === draft.use))
+  assert.ok(!q.q.includes(draft.use))
+})
+
+test('a copied rule is not a real-world use even if the writer fills the field', async () => {
+  const b = practice()
+  await assert.rejects(
+    generate(b, b.concepts[0], '', async () => ({ ...example, use: b.concepts[0].rule })),
+    /real task/,
+  )
 })

@@ -9,7 +9,7 @@ import {
   deferCase,
   ProviderError,
   compose,
-  refersToReading,
+  playable,
   provider,
   openRouter,
   fill,
@@ -72,8 +72,7 @@ export function mount({ data, save }) {
       : b.pool
     return cases.filter(
       (q) =>
-        !refersToReading(q.q) &&
-        (q.world === undefined || (q.world === world && (!ready() || matchesStyle(q, style)))),
+        playable(q) && (q.world === undefined || (q.world === world && (!ready() || matchesStyle(q, style)))),
     )
   }
   const visit = () => {
@@ -593,7 +592,7 @@ export function mount({ data, save }) {
   function inquiry() {
     const scene = $('scene'),
       actions = $('actions')
-    if (b.response == null && b.current && refersToReading(b.current.q)) clearCase()
+    if (b.response == null && b.current && !playable(b.current)) clearCase()
     if (!b.current) {
       const available = pool()
       if (available.length > 1 || available[0]?.q !== b.recent[0]) b.current = choose(b, available)
@@ -661,8 +660,8 @@ export function mount({ data, save }) {
         (_, i) => '<i class="' + (i < Math.round(mastery(s) * 5) ? 'on' : '') + '"></i>',
       ).join('') +
       ' ' +
-      escape(c.name)
-    $('progress').title = 'Open ' + c.name + ' in Atlas'
+      (b.response == null ? 'View concept' : escape(c.name))
+    $('progress').title = 'Open concept in Atlas'
     $('progress').onclick = () => {
       resetFilters()
       go(2)
