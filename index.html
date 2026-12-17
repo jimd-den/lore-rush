@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lore Rush</title>
-  <link rel="stylesheet" href="style.css?v=20261216-4" />
+  <link rel="stylesheet" href="style.css?v=20261216-5" />
   <header>
     <strong aria-label="Lore Rush"
       ><svg width="34" height="34" viewBox="-18 -18 36 36" fill="none" stroke="currentColor">
@@ -82,7 +82,7 @@
       <label><input type="checkbox" name="vibrate" /> Haptic feedback</label>
       <details id="flavors">
         <summary>Question &amp; answer styles</summary>
-        <p>Choose how new cases are written and how hints and explanations sound. Active instructions go to your model. Current and bundled cases stay unchanged.</p>
+        <p>Explanations start from scratch. Choose ELI5 for a longer everyday example or Caveman for tiny, concrete steps. Active instructions go to your model. Current and bundled cases stay unchanged.</p>
         <div id="styleFields"></div>
       </details>
       <details><summary>Controls</summary><p>Swipe left for false or right for true. Swipe up after feedback to continue. Use ← or F, → or T, ↑ or Enter, H for a hint, S to skip and M for the case seminar.</p></details>
@@ -96,6 +96,12 @@
         <label>Chat completions URL<input required type="url" name="url" /></label>
         <label>Model<input name="model" /></label>
         <label>API key<input name="key" type="password" autocomplete="off" /></label>
+        <div id="routerOptions">
+          <label><input name="thinking" type="checkbox" /> Thinking · OpenRouter</label>
+          <p>Request extra reasoning on all calls. Model support varies. May increase cost and waiting time.</p>
+          <label><input name="webSearch" type="checkbox" /> Web search · OpenRouter</label>
+          <p>Search for scenario details only. Search queries may include your material and lore. Each draft and retry can cost extra, even on free models. This switch replaces the :online suffix.</p>
+        </div>
         <label><input name="schema" type="checkbox" /> Request strict JSON schema</label>
         <label
           >Narrative temperature<input name="temperature" type="number" min="0" max="2" step=".01" required
@@ -115,20 +121,20 @@
   </dialog>
   <script type="importmap">
       { "imports": {
-        "./js/art.js": "./js/art.js?v=20261216-4",
-        "./js/demo.js": "./js/demo.js?v=20261216-4",
-        "./js/compiler.js": "./js/compiler.js?v=20261216-4",
-        "./js/engine.js": "./js/engine.js?v=20261216-4",
-        "./js/learner.js": "./js/learner.js?v=20261216-4",
-        "./js/main.js": "./js/main.js?v=20261216-4",
-        "./js/report.js": "./js/report.js?v=20261216-4",
-        "./js/revisits.js": "./js/revisits.js?v=20261216-4",
-        "./js/starter.js": "./js/starter.js?v=20261216-4",
-        "./js/storage.js": "./js/storage.js?v=20261216-4",
-        "./js/styles.js": "./js/styles.js?v=20261216-4",
-        "./js/theme.js": "./js/theme.js?v=20261216-4",
-        "./js/ui.js": "./js/ui.js?v=20261216-4"
+        "./js/art.js": "./js/art.js?v=20261216-5",
+        "./js/demo.js": "./js/demo.js?v=20261216-5",
+        "./js/compiler.js": "./js/compiler.js?v=20261216-5",
+        "./js/engine.js": "./js/engine.js?v=20261216-5",
+        "./js/learner.js": "./js/learner.js?v=20261216-5",
+        "./js/main.js": "./js/main.js?v=20261216-5",
+        "./js/report.js": "./js/report.js?v=20261216-5",
+        "./js/revisits.js": "./js/revisits.js?v=20261216-5",
+        "./js/starter.js": "./js/starter.js?v=20261216-5",
+        "./js/storage.js": "./js/storage.js?v=20261216-5",
+        "./js/styles.js": "./js/styles.js?v=20261216-5",
+        "./js/theme.js": "./js/theme.js?v=20261216-5",
+        "./js/ui.js": "./js/ui.js?v=20261216-5"
       } }
     </script>
-    <script type="module" src="js/main.js?v=20261216-4"></script>
+    <script type="module" src="js/main.js?v=20261216-5"></script>
 </html>

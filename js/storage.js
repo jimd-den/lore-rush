@@ -28,6 +28,8 @@ export function initial(legacy) {
     settings: {
       enabled: false,
       schema: false,
+      thinking: false,
+      webSearch: false,
       vibrate: false,
       palette: 'Mainframe',
       model: legacy.getItem('lorerush:model') || 'qwen/qwen3-14b',

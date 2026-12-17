@@ -8,6 +8,7 @@ import {
   ProviderError,
   compose,
   provider,
+  openRouter,
   fill,
   rejectionGuidance,
   seminar,
@@ -37,7 +38,6 @@ const fields = [
 ]
 const nav = [...document.querySelectorAll('nav button')]
 const pages = ['inquiry', 'archive', 'atlas']
-const openRouter = 'https://openrouter.ai/api/v1/chat/completions'
 
 export function mount({ data, save }) {
   let b = data.books[data.active],
@@ -320,10 +320,17 @@ export function mount({ data, save }) {
             time +
             ' · Temperature ' +
             call.heat +
+            (call.thinking == null
+              ? ''
+              : ' · Thinking requested ' +
+                (call.thinking ? 'on' : 'off') +
+                ' · Web search ' +
+                (call.search ? 'requested' : 'off')) +
             '</small>' +
             message +
             '\n\n<small>Response</small>' +
             escape(reply) +
+            (call.sources?.length ? '<small>Web sources</small>' + escape(call.sources.join('\n')) : '') +
             '</details>'
           )
         })
@@ -692,9 +699,17 @@ export function mount({ data, save }) {
           : '') +
         '<details id="feedback" ' +
         (!recall || b.reflected ? 'open' : '') +
-        '><summary>Explanation</summary><p>' +
-        escape(q.why) +
-        '</p>' +
+        '><summary>Explanation</summary>' +
+        q.why
+          .split(/\n\n+/)
+          .map(
+            (part, i) =>
+              '<p>' +
+              (i === 1 ? '<small>In this case</small>' : i === 2 ? '<small>Remember</small>' : '') +
+              escape(part) +
+              '</p>',
+          )
+          .join('') +
         (recall && !b.reflected
           ? '<button id="reflect" disabled>My explanation covered the principle</button>'
           : '') +
@@ -925,6 +940,7 @@ export function mount({ data, save }) {
       if (form[k].type === 'checkbox') form[k].checked = v
       else form[k].value = v
     }
+    syncRouter()
     theme.open()
     refreshStyles()
     form.key.value = key() || ''
@@ -940,7 +956,11 @@ export function mount({ data, save }) {
     },
     true,
   )
+  function syncRouter() {
+    $('routerOptions').hidden = form.url.value.trim() !== openRouter
+  }
   form.url.oninput = () => {
+    syncRouter()
     form.key.value = ''
   }
   dialog.onclose = theme.revert

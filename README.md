@@ -28,7 +28,13 @@ Use a modern browser with IndexedDB. Opening index.html via file:// can block mo
 ## Question and answer styles
 
 In Settings, expand **Question & answer styles**. Enable either side or both.
-Choose ELI5, Concise, Narrative, Technical, Socratic, or Custom. Custom accepts
+Choose ELI5, Concise, Narrative, Technical, Socratic, or Custom.
+Answers also have a Caveman option for tiny sentences with explicit cause
+and effect. ELI5 answers aim for 90–140 words with a familiar example.
+Every new explanation introduces the idea, works through the case and
+ends with a takeaway. The three parts share one model request. The 39
+offline explanations follow the same structure in a fixed voice.
+Custom accepts
 up to 240 characters. Switching a side off retains its saved preference.
 Question style applies to the case writer. Answer style applies to hints and
 explanations. Neither changes the True/False controls, assigned truth, or
@@ -39,6 +45,19 @@ Changes affect future generation. The current card, bundled material and
 previously generated text are preserved. While generation is available the
 app filters its generated queue by style and world. Offline it can reuse
 previously cached cases for the selected world.
+
+## OpenRouter controls
+
+Settings → Model & difficulty has two independent switches for the standard
+OpenRouter endpoint. Both default to off. Thinking requests reasoning on
+each model call. Support depends on the model. Web search requests up to
+three results through the web plugin only during scenario writing. Search
+queries can include study material or lore. Background generation and
+retries can incur extra charges even for free models. The web switch replaces
+any :online suffix. Analysis, blind verification and explanations do not
+request web results. The case must still pass the source-based judge.
+Inspect calls in Seminar shows the requested settings and returned citation
+URLs when available. Custom endpoints receive neither provider option.
 
 ## Counting revisits
 

@@ -919,3 +919,13 @@ summary::marker {
     }
   }
 }
+
+#scene #feedback p {
+  text-align: start;
+  font-size: calc(18px * var(--scale));
+  line-height: 1.55;
+}
+#feedback p small {
+  display: block;
+  margin-bottom: 4px;
+}

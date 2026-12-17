@@ -192,7 +192,13 @@ test('an ungroundable passage is skipped, not retried forever', async () => {
       }
     if ('verdict' in shape) return verdict
     if ('hint' in shape)
-      return { supported: false, hint: 'Think volume.', why: 'It filters a liter daily. Colonies add up.' }
+      return {
+        supported: false,
+        hint: 'Think volume.',
+        basics: 'A filter cleans water.',
+        takeaway: 'Count how many filters work together.',
+        why: 'It filters a liter daily. Colonies add up.',
+      }
     throw Error('unexpected shape')
   }
   await analyzeNext(b, ask, 1)
@@ -279,7 +285,9 @@ const example = {
 }
 const agree = {
   hint: 'Compare initial conditions.',
+  basics: 'Gravity pulls objects toward the ground.',
   why: 'Gravity accelerates them equally.',
+  takeaway: 'Check for air before predicting a winner.',
   supported: false,
 }
 const verdict = { verdict: 'FALSE', reason: 'The masses accelerate equally.' }
@@ -966,4 +974,74 @@ test('previous themes receive safe touch and feedback defaults', () => {
   const custom = { ...defaults('Mainframe'), type: 'Shuffle', touch: 60 }
   assert.deepEqual(parseTheme({ version: 1, tokens: custom }), custom)
   assert.throws(() => parseTheme({ version: 1, tokens: { ...custom, touch: 10 } }))
+})
+
+test('all reviewed explanations and resumed copies teach in three parts', async () => {
+  const { installRevisits } = await import('./js/revisits.js')
+  const { books } = initial({ getItem: () => null })
+  books[0].current = { ...books[0].pool[0], why: 'Old copy' }
+  installRevisits(books)
+  for (const q of [...books.flatMap((b) => b.pool), books[0].current])
+    assert.equal(q.why.split('\n\n').length, 3)
+})
+
+test('ELI5 expands explanations and Caveman is an answer-only preset', () => {
+  const settings = { answerEnabled: true, questionEnabled: true, answerStyle: 'ELI5', questionStyle: 'ELI5' }
+  assert.match(styles(settings).answer, /90 to 140 words/)
+  assert.doesNotMatch(styles(settings).question, /90 to 140/)
+  settings.answerStyle = settings.questionStyle = 'Caveman'
+  assert.equal(styles(settings).question, '')
+  assert.match(styles(settings).answer, /cause, then effect/)
+})
+
+test('OpenRouter search only reaches the writer, thinking is independent and local requests stay portable', async () => {
+  const { openRouter } = await import('./js/engine.js')
+  for (const [url, thinking, webSearch] of [
+    [openRouter, true, true],
+    [openRouter, false, true],
+    [openRouter, true, false],
+    [openRouter, false, false],
+    ['http://localhost', true, true],
+  ]) {
+    const requests = []
+    const session = seminar('tiny', styles({ answerEnabled: true, answerStyle: 'Caveman' }))
+    const ask = provider(
+      { url, model: 'tiny:online', schema: true, thinking, webSearch },
+      '',
+      { calls: 0, ms: 0 },
+      async (_, opts) => {
+        const body = JSON.parse(opts.body)
+        const content = [example, verdict, agree][requests.length]
+        requests.push(body)
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify(content),
+                  annotations: [{ url_citation: { url: 'https://example.org/article' } }],
+                },
+              },
+            ],
+          }),
+        }
+      },
+      session,
+    )
+    const b = practice()
+    const q = await generate(b, b.concepts[0], '', ask, '', session)
+    assert.equal(q.why, [agree.basics, agree.why, agree.takeaway].join('\n\n'))
+    assert.equal(requests.length, 3)
+    for (const [i, req] of requests.entries()) {
+      assert.equal(req.model, url === openRouter ? 'tiny' : 'tiny:online')
+      assert.deepEqual(req.reasoning, url === openRouter ? { enabled: thinking } : undefined)
+      assert.deepEqual(
+        req.plugins,
+        url === openRouter && webSearch && i === 0 ? [{ id: 'web', max_results: 3 }] : undefined,
+      )
+      assert.equal(!!session.exchanges[i].sources, !!req.plugins)
+      assert.equal(req.messages[1].content.includes('caveman'), i === 2)
+    }
+  }
 })
