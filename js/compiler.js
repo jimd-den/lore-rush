@@ -169,7 +169,7 @@ export async function analyzeNext(book, ask, size = 3, current = () => true) {
   const { concepts } = await ask(
     'Extract up to ' +
       limit +
-      ' distinct atomic ideas across this passage. Cover separate points, including multiple ideas per sentence. For each give a specific name, one rule preserving attribution, a short verbatim quote, a false belief contradicted by the rule (trap), and conditions or exceptions. Never repeat the rule in trap. For related and prerequisite use exact names from this batch or previous. Use "-" for absent conditions or links. Return an empty list only for material without claims.',
+      ' distinct atomic ideas across this passage. Cover separate points, including multiple ideas per sentence. For each idea, identify what someone can predict, decide or question from the evidence. Express that as one plain-language rule. Preserve attribution and limits. If only a definition is supported, keep it literal. Never invent applications. Give a specific name, a short verbatim quote, a false belief contradicted by the rule (trap), and conditions or exceptions. Never repeat the rule in trap. For related and prerequisite use exact names from this batch or previous. Use "-" for absent conditions or links. Return an empty list only for material without claims.',
     { source, previous },
     { concepts: { items: fields, max: limit } },
     0.1,

@@ -117,6 +117,16 @@ Tap **Seminar** in the Inquiry footer or press **M**. During generation,
 current inquiry and the latest job. A new job leaves the discussion you
 are reading in place until you select **New discussion**. Escape closes it.
 
+**Proctor review** is on by default in Settings → Model & difficulty.
+The app makes separate requests to the configured provider for each role.
+The practitioner proposes a decision, observation and stakes. The proctor
+can approve it with guidance or challenge it. The practitioner gets one
+reply with the exact objection and prior proposal, followed by a fresh
+review. An unchanged decision and clue end the discussion early. Two
+failed proposals defer the concept when alternatives are available.
+The writer receives the approved proposal and proctor guidance. The blind
+critic receives neither. Only the writer can request web search.
+
 The discussion shows the model ID, elapsed times, assigned task, passage,
 active worlds, draft, application checks, revision questions, verdict and
 feedback as they become available. These are the actual app instructions
@@ -196,6 +206,30 @@ live in sessionStorage bound to the endpoint. Clear the old key separately
 if using a shared computer. Economy totals and custom V1 prompt templates stay
 unused. Moving domains or ports creates a separate browser library.
 
+## Variety, illustrations and recovery
+
+New cases rotate among ten formats, including handoffs, conflicting witnesses,
+field reports and fault finding. Selection avoids the last three formats
+and the last five on that concept. A similarity check also compares recent
+cases across concepts. These are heuristics. Different wording may still
+hide a repeated idea. Online selection excludes answered contexts and the
+last 24 displayed cases. Offline practice can revisit older cases.
+
+In **Model & difficulty → Illustrated examples**, choose **Find image models**
+and select an OpenRouter model. Off by default. Choose on demand or every
+fourth answer per source. The latter starts only when the explanation is
+visible. Image requests send the case and explanation and can incur charges
+even with a free text model. Leaving the screen cancels the local request,
+but the provider may still bill it. Retry is manual. Only inline PNG, JPEG
+and WebP images are accepted. They are not saved with the library.
+
+For OpenRouter thinking, signed reasoning details stay in memory and are
+returned only with the original assistant turn to the same requested model.
+Auto free skips this because routing can change. Empty or truncated answers
+trigger a bounded retry with thinking disabled for that step. Some models
+always reason regardless of this setting. Transient connection failures
+and timeouts use the existing three-attempt limit.
+
 ## Design decisions
 
 V1 coupled DOM updates, timers, prefetch, rewards and API configuration in
@@ -210,13 +244,20 @@ ranks, slot machine, web expansion and mandatory end-of-round activities.
 | js/demo.js and js/starter.js | Offline materials, examples, reusable worlds and labeled benchmark fixtures |
 | js/learner.js | Evidence, difficulty, interleaving and review dates |
 | js/compiler.js | Source segmentation, batch analysis, evidence checks, concept links and resume state |
-| js/engine.js | Deterministic specification, world composition, provider, verifier and feedback |
+| js/engine.js | Case planning, proposal review, verification and feedback |
+| js/provider.js and js/free.js | Structured transport, validation, reasoning continuity and rate limits |
+| js/seminar.js | Transcript, snapshots and repair guidance |
+| js/lore.js and js/lore-editor.js | Lorebook generation and excerpt selection, with a separate draft editor |
+| js/illustrations.js | Image discovery, requests, cancellation and display |
 | js/ui.js, js/art.js and js/report.js | Interaction, bounded background work, procedural SVG and local measures |
 
 Two independent async loops handle the active source. Analysis makes one
 request per batch for ideas, evidence, misconceptions and links. Inquiry
-only consumes compiled concepts. Its first successful attempt takes three
-requests. Schema and transport retries can add calls to either loop.
+only consumes compiled concepts. Proctor review adds two requests for a
+first-pass approval or four for a revised approval. That makes five or
+seven requests for a case that passes on the first draft. Disable review
+for the three-request path. Schema, transport and draft retries can add
+calls. Retry step resumes interrupted proposals and reviews in the open tab.
 
 1. **Create**. JavaScript selects a concept, task, difficulty, target truth,
    evidence, related rule when appropriate, and setting. The writer first names a real use, the
@@ -251,7 +292,7 @@ pause separately and keep the current draft or verdict for Retry step.
 The provider lists field names, boolean types and permitted choices without
 literal string placeholders. The local validator still checks exact shapes.
 The historical paired prediction experiment remains in pairs.mjs for comparison.
-No counterfactual or separate scenario-planning calls run during study.
+The optional planning exchange does not require a counterfactual pair.
 
 The inquiry worker aims for three fresh questions, with at most three
 jobs per refill and three rounds per job. Revisions and skipped source

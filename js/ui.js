@@ -1,4 +1,5 @@
-import { buildLore, loreFields } from './lore.js'
+import { bindIllustrations } from './illustrations.js'
+import { bindLoreEditor } from './lore-editor.js'
 import { bindFree } from './free.js'
 import { prepare, progress, analyzeNext } from './compiler.js'
 import { bindTheme } from './theme.js'
@@ -8,6 +9,7 @@ import { checkpoint, undoAnswer, record, mark, choose, mastery, counts } from '.
 import {
   deferCase,
   ProviderError,
+  ProposalRejected,
   compose,
   playable,
   provider,
@@ -60,6 +62,7 @@ export function mount({ data, save }) {
       : cfg.url === openRouter
         ? localStorage.getItem('lorerush:key')
         : ''
+  const illustrations = bindIllustrations(form, cfg, key, m, save)
   const ready = () => cfg.enabled && cfg.model && (cfg.url !== openRouter || key())
   const art = (seed) => (document.documentElement.dataset.art === 'Signal' ? signal(seed) : engraving(seed))
   const pool = () => {
@@ -83,12 +86,13 @@ export function mount({ data, save }) {
     return data.visits.at(-1)
   }
   visit()
-  function render() {
+  function render(autoImage = false) {
+    illustrations.cancel()
     pages.forEach((name, i) => {
       $(name).hidden = i !== page
       nav[i].setAttribute('aria-current', String(i === page))
     })
-    if (page === 0) inquiry()
+    if (page === 0) inquiry(autoImage)
     if (page === 1) archive()
     if (page === 2) atlas()
     save()
@@ -259,7 +263,7 @@ export function mount({ data, save }) {
       .filter(Boolean)
       .join(' · ')
     const stepButton = $('retryStep')
-    stepButton.hidden = !(failure && pausedJob && latest && !busy)
+    stepButton.hidden = !(failure && pausedJob && !pausedJob.session.blocked && latest && !busy)
     stepButton.onclick = () => {
       const resume = pausedJob
       pausedJob = undefined
@@ -381,6 +385,9 @@ export function mount({ data, save }) {
 
   // The generation pipeline, named as it runs, so a pause is never a mystery.
   const stages = [
+    ['Practitioner:', 'proposing a practical decision'],
+    ['Proctor:', 'reviewing the proposal'],
+    ['How do people', 'writing the case'],
     ['Invent', 'creating the case'],
     ['Challenge', 'checking evidence and novelty'],
   ]
@@ -395,9 +402,11 @@ export function mount({ data, save }) {
         ' · ' +
         pool().length +
         ' ready ' +
-        (pausedJob ? '<button id="status-retry-step">Retry step</button> ' : '') +
+        (pausedJob && !pausedJob.session.blocked
+          ? '<button id="status-retry-step">Retry step</button> '
+          : '') +
         '<button id="status-retry">Retry</button>'
-      if (pausedJob)
+      if (pausedJob && !pausedJob.session.blocked)
         $('status-retry-step').onclick = () => {
           const resume = pausedJob
           pausedJob = undefined
@@ -445,7 +454,7 @@ export function mount({ data, save }) {
     busy = true
     const version = epoch,
       current = b
-    const session = resume?.session ?? seminar(cfg.model, styles(cfg))
+    const session = resume?.session ?? seminar(cfg.model, styles(cfg), cfg.proctored !== false)
     session.setting ??= compose(data.worlds, b.serial)
     if (b.focus && !resume) {
       session.concept = b.concepts[b.focus.id]
@@ -501,12 +510,14 @@ export function mount({ data, save }) {
       } catch (e) {
         if (version !== epoch) break
         const providerFailure = e instanceof ProviderError
-        if (attempt === 2 && !providerFailure && budget > 1 && deferCase(current, session)) {
+        const rejected = e instanceof ProposalRejected
+        if (rejected) session.blocked = true
+        if ((rejected || attempt === 2) && !providerFailure && budget > 1 && deferCase(current, session)) {
           m.invalid++
           deferred = true
           break
         }
-        const pause = attempt === 2 || providerFailure
+        const pause = rejected || attempt === 2 || providerFailure
         note(session, pause ? 'Paused' : 'Needs revision', e.message)
         m.invalid++
         console.warn(e)
@@ -585,16 +596,18 @@ export function mount({ data, save }) {
     if (b.current.seminar) b.current.seminar.previewed = false
     b.response = given
     if (cfg.vibrate) navigator.vibrate?.(given === b.current.a ? 20 : [12, 45, 12])
-    render()
+    render(b.events.length % 4 === 0)
     window.scrollTo(0, 0)
     prefetch()
   }
-  function inquiry() {
+  function inquiry(autoImage = false) {
     const scene = $('scene'),
       actions = $('actions')
     if (b.response == null && b.current && !playable(b.current)) clearCase()
     if (!b.current) {
-      const available = pool()
+      const available = pool().filter(
+        (item) => !ready() || (!b.states[item.id]?.seen.includes(item.context) && !b.recent.includes(item.q)),
+      )
       if (available.length > 1 || available[0]?.q !== b.recent[0]) b.current = choose(b, available)
       if (b.current) b.recent = [b.current.q, ...b.recent].slice(0, 24)
     }
@@ -678,10 +691,13 @@ export function mount({ data, save }) {
       '</small>'
     if (b.response == null) {
       scene.innerHTML =
-        art(b.events.length) +
+        art([...q.q].reduce((seed, ch) => (seed * 31 + ch.codePointAt(0)) % 99991, 0)) +
+        (q.format ? '<small class="caseFormat">' + escape(q.format) + '</small>' : '') +
         label +
         '<h1>' +
-        escape(q.q) +
+        (q.claim && q.q.endsWith(q.claim)
+          ? escape(q.q.slice(0, -q.claim.length)) + '<span class="decision">' + escape(q.claim) + '</span>'
+          : escape(q.q)) +
         '</h1>' +
         (b.hint
           ? (b.peeked ? '<small>Assisted retry</small>' : '') + '<p>' + escape(q.hint) + '</p>'
@@ -732,7 +748,8 @@ export function mount({ data, save }) {
           : '') +
         '<details><summary>Source passage</summary>' +
         escape(q.quote) +
-        '</details></details>'
+        '</details><div id="illustration"></div></details>'
+      illustrations.show($('illustration'), q, autoImage)
       if (recall) {
         $('draft').value = b.draft || ''
         const reflect = $('reflect')
@@ -877,112 +894,18 @@ export function mount({ data, save }) {
     add.reset()
     select(data.books.length - 1)
   }
-  const editor = $('world')
-  const fieldLabel = (k) => (k === 'text' ? 'Raw lore or premise' : k[0].toUpperCase() + k.slice(1))
-  editor.innerHTML =
-    loreFields
-      .map(
-        (k) =>
-          '<label>' +
-          fieldLabel(k) +
-          (k === 'name'
-            ? '<input name="name" required>'
-            : '<textarea rows="2" name="' + k + '"></textarea>') +
-          '</label>',
-      )
-      .join('') +
-    '<label>Import lore file<input type="file" accept=".txt,.md"></label><button class="solid">Save & activate</button>'
-  const draft = () => Object.fromEntries(new FormData(editor))
-  const persist = () => {
-    data.loreDraft = draft()
-    save()
-  }
-  function showDraft(values) {
-    for (const k of loreFields) editor.elements[k].value = values[k] || ''
-    $('loreEditor').open = true
-  }
-  if (data.loreDraft) showDraft(data.loreDraft)
-  editor.oninput = persist
-  let loreJob, previousDraft
-  const loreStatus = $('loreStatus')
-  $('undoLore').onclick = () => {
-    showDraft(previousDraft)
-    persist()
-    $('undoLore').hidden = true
-    loreStatus.textContent = 'Previous draft restored.'
-  }
-  function replaceDraft(values) {
-    previousDraft = draft()
-    $('undoLore').hidden = false
-    showDraft(values)
-    persist()
-  }
-  $('seedForm').onsubmit = async (e) => {
-    e.preventDefault()
-    if (loreJob) {
-      loreJob.abort()
-      return
-    }
-    if (!ready()) {
-      loreStatus.textContent = 'Enable generation and configure a model, then try again.'
-      $('settings').click()
-      $('advanced').open = true
-      return
-    }
-    const job = (loreJob = new AbortController())
-    const before = JSON.stringify(draft())
-    $('build').textContent = 'Cancel'
-    $('seed').readOnly = true
-    loreStatus.textContent = 'Building lorebook…'
-    try {
-      const ask = provider(cfg, key(), m, fetch, undefined, {
-        signal: job.signal,
-        notice: (t) => {
-          loreStatus.textContent = t || 'Building lorebook…'
-        },
-      })
-      const result = await buildLore($('seed').value, ask)
-      job.signal.throwIfAborted()
-      if (before !== JSON.stringify(draft()))
-        throw Error('Draft changed while building. Your edits are safe. Try again.')
-      replaceDraft(result)
-      loreStatus.textContent = 'Draft ready. Check the details below, then save to activate.'
-    } catch (error) {
-      loreStatus.textContent = job.signal.aborted ? 'Cancelled. Your draft is unchanged.' : error.message
-    } finally {
-      $('seed').readOnly = false
-      $('build').textContent = 'Build lorebook ↗'
-      loreJob = undefined
-      save()
-    }
-  }
-  editor.querySelector('[type=file]').onchange = async (e) => {
-    const file = e.target.files[0]
-    if (!file) return
-    try {
-      const text = await file.text()
-      replaceDraft({ ...draft(), text, name: editor.elements.name.value || file.name })
-      loreStatus.textContent = 'File loaded. Review and save to activate.'
-    } catch {
-      loreStatus.textContent = 'Could not read the file. Try pasting the text.'
-    }
-    e.target.value = ''
-  }
-  editor.onsubmit = (e) => {
-    e.preventDefault()
-    loreJob?.abort()
-    failure = ''
-    data.worlds.push({ ...draft(), active: true })
-    invalidate()
-    pausedJob = undefined
-    editor.reset()
-    delete data.loreDraft
-    $('loreEditor').open = false
-    $('undoLore').hidden = true
-    $('seed').value = ''
-    loreStatus.textContent = 'World saved and active for new cases.'
-    render()
-  }
+  const cancelLore = bindLoreEditor({
+    data,
+    save,
+    key,
+    ready,
+    onActivate() {
+      invalidate()
+      failure = ''
+      pausedJob = undefined
+      render()
+    },
+  })
   const quantity = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's')
   function atlas() {
     const term = $('search').value.trim().toLowerCase()
@@ -1084,7 +1007,7 @@ export function mount({ data, save }) {
     }
     stopAnalysis()
     if (b.analysis) delete b.analysis.error
-    loreJob?.abort()
+    cancelLore()
     theme.commit()
     sessionStorage.setItem('lr-url', cfg.url)
     sessionStorage.setItem('lr-key', form.key.value.trim())

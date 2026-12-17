@@ -29,3 +29,45 @@ export async function buildLore(seed, ask) {
     }),
   )
 }
+
+// Keep cache identity stable as a new part of the same world comes into view.
+function excerpt(value, size, turn) {
+  if (value.length <= size) return value
+  if (turn == null) {
+    let hash = 0
+    for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619)
+    return value.slice(0, 64) + '#' + value.length + '-' + (hash >>> 0)
+  }
+  const chunks = []
+  let current = ''
+  for (const unit of value.split(/(?<=[.!?])\s+|\n+/)) {
+    if (current && current.length + unit.length + 1 > size) {
+      chunks.push(current)
+      current = ''
+    }
+    let rest = unit.trim()
+    while (rest.length > size) {
+      const cut = rest.lastIndexOf(' ', size)
+      const end = cut > size / 2 ? cut : size
+      chunks.push(rest.slice(0, end))
+      rest = rest.slice(end).trimStart()
+    }
+    current = (current + ' ' + rest).trim()
+  }
+  if (current) chunks.push(current)
+  return chunks[turn % chunks.length] || ''
+}
+export function compose(worlds, turn) {
+  const modules = worlds.filter((w) => w.active)
+  return modules
+    .map(({ active, ...fields }) =>
+      Object.entries(fields)
+        .filter(([, v]) => typeof v === 'string' && v.trim())
+        .map(
+          ([k, v]) =>
+            k + '=' + excerpt(v, k === 'text' ? Math.max(240, Math.floor(900 / modules.length)) : 100, turn),
+        )
+        .join(', '),
+    )
+    .join(' / ')
+}

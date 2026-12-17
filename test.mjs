@@ -316,7 +316,7 @@ test('a valid conceptual analogy without shared vocabulary can pass using quoted
         decision: 'touches down first',
         relationship: 'Their different weights do not affect acceleration.',
       }
-    if (task.startsWith('Invent')) return draft
+    if (task.startsWith('How do people')) return draft
     return agree
   })
   assert.ok(q.seminar.turns.some((t) => t.speaker === 'Transfer'))
@@ -336,7 +336,7 @@ test('question and answer preferences stay out of checks and distinguish cached 
     b.concepts[0],
     '',
     async (task, input) => {
-      if (task.startsWith('Invent')) {
+      if (task.startsWith('How do people')) {
         assert.match(input.writingStyle, /familiar words/)
         assert.doesNotMatch(JSON.stringify(input), /quiet voice/)
         return example
@@ -516,7 +516,7 @@ test('create, challenge, explain take three calls with no target, style or lore 
     'characters=Mira',
     async (task, input, shape, heat, history) => {
       steps.push(task.split(' ')[0])
-      if (task.startsWith('Invent')) {
+      if (task.startsWith('How do people')) {
         assert.match(task, /FALSE/)
         assert.equal(input.world, 'characters=Mira')
         return example
@@ -532,7 +532,7 @@ test('create, challenge, explain take three calls with no target, style or lore 
     '',
     s,
   )
-  assert.deepEqual(steps, ['Invent', 'Challenge', 'Give'])
+  assert.deepEqual(steps, ['How', 'Challenge', 'Give'])
   assert.equal(q.a, false)
   assert.equal(q.quote, b.concepts[0].quote)
   assert.ok(q.seminar.turns.some((t) => t.speaker === 'Blind check'))
@@ -659,7 +659,7 @@ test('challenge failure preserves draft, explanation failure preserves verdict, 
   assert.equal(deferCase(b, s), false)
   await assert.rejects(run(), ProviderError)
   await assert.rejects(run(), /disagree/)
-  assert.deepEqual(steps, ['Invent', 'Challenge', 'Challenge', 'Give', 'Give'])
+  assert.deepEqual(steps, ['How', 'Challenge', 'Challenge', 'Give', 'Give'])
   assert.equal(s.verified, undefined)
 })
 test('revisit passes the previous scene to the critic and rejects disguised repetition', async () => {
@@ -733,7 +733,7 @@ test('unsupported analogies cannot pass on a verdict alone', async () => {
     context: 'desert',
   }
   await assert.rejects(
-    generate(b, b.concepts[0], '', async (task) => (task.startsWith('Invent') ? draft : verdict)),
+    generate(b, b.concepts[0], '', async (task) => (task.startsWith('How do people') ? draft : verdict)),
     /No shared topic/,
   )
 })
@@ -1264,7 +1264,7 @@ test('the writer sees the selected lore excerpt but the judge sees only the case
     b.concepts[0],
     'stable-world-key',
     async (task, input) => {
-      if (task.startsWith('Invent')) {
+      if (task.startsWith('How do people')) {
         assert.equal(input.world, s.setting)
         return example
       }
@@ -1363,7 +1363,10 @@ test('the writer plans a real decision before applying lore and the blind critic
   const q = await generate(b, b.concepts[0], 'characters=Mira', async (task, input, shape) => {
     if (shape.scene) {
       assert.equal(Object.keys(shape)[0], 'use')
-      assert.match(task, /actually use this idea in real life/)
+      assert.match(task, /^How do people actually use this idea in real life/)
+      assert.ok(task.indexOf('First write use') < task.indexOf('Only now adapt'))
+      assert.match(task, /which assumption could mislead/)
+      assert.match(task, /removing the clue/)
       return draft
     }
     if (shape.verdict) {
@@ -1383,4 +1386,230 @@ test('a copied rule is not a real-world use even if the writer fills the field',
     generate(b, b.concepts[0], '', async () => ({ ...example, use: b.concepts[0].rule })),
     /real task/,
   )
+})
+
+test('the first source request looks for usable implications without inventing applications', async () => {
+  const b = book('Notes', 'A meter is a unit of length.')
+  await analyzeNext(b, async (task, input) => {
+    assert.match(task, /predict, decide or question from the evidence/)
+    assert.match(task, /Never invent applications/)
+    assert.equal(input.source, b.text)
+    return { concepts: [idea('Meter', b.text)] }
+  })
+  assert.equal(b.concepts[0].quote, b.text)
+})
+
+import { ProposalRejected } from './js/engine.js'
+const pitch = {
+  decision: 'Can the librarian trust a delivery timer?',
+  clue: 'Two parcels leave the same trapdoor together.',
+  stakes: 'A collision damages the books.',
+}
+const improved = {
+  decision: 'Should Mira delay the second delivery?',
+  clue: 'The vacuum chute releases both loads at the same height.',
+  stakes: 'Both loads could hit the receiver at once.',
+}
+const critique = { verdict: 'REVISE', challenge: 'What keeps air from slowing the page?' }
+const approval = { verdict: 'READY', challenge: 'Keep the simultaneous release visible.' }
+test('proctor challenge is answered in context, then independently judged without the plan', async () => {
+  const s = seminar('tiny', {}, true)
+  const calls = []
+  const b = practice()
+  const ask = async (task, input, shape, heat, history, search) => {
+    calls.push(task.split(' ')[0])
+    if (shape.stakes) {
+      assert.equal(input.answer, undefined)
+      assert.equal(search, undefined)
+      if (!history.length) return pitch
+      assert.deepEqual(JSON.parse(history[0].content), pitch)
+      assert.equal(JSON.parse(history[1].content).proctor, critique.challenge)
+      return improved
+    }
+    if (shape.challenge) {
+      assert.equal(history, undefined)
+      assert.equal(input.answer, undefined)
+      return input.proposal === pitch ? critique : approval
+    }
+    if (shape.scene) {
+      assert.deepEqual(input.proposal, improved)
+      assert.equal(input.proctor, approval.challenge)
+      assert.equal(search, true)
+      return example
+    }
+    if (shape.verdict) {
+      assert.equal(input.proposal, undefined)
+      assert.equal(input.proctor, undefined)
+      assert.equal(history, undefined)
+      return verdict
+    }
+    return agree
+  }
+  const q = await fill(b, '', ask, '', s)
+  assert.deepEqual(calls, [
+    'Practitioner:',
+    'Proctor:',
+    'Practitioner:',
+    'Proctor:',
+    'How',
+    'Challenge',
+    'Give',
+  ])
+  assert.equal(q.seminar.turns.filter((t) => t.speaker === 'Proctor').length, 2)
+  assert.ok(q.seminar.turns.some((t) => t.text.includes(critique.challenge)))
+})
+test('proctor stops after two weak proposals even if the reviewer approves a repeated definition', async () => {
+  const b = practice(),
+    s = seminar('tiny', {}, true)
+  let calls = 0
+  await assert.rejects(
+    fill(
+      b,
+      '',
+      async (task, input, shape) => {
+        calls++
+        if (shape.stakes) return { ...pitch, decision: input.rule }
+        if (shape.challenge) return approval
+        assert.fail('weak plan reached writer')
+      },
+      '',
+      s,
+    ),
+    ProposalRejected,
+  )
+  assert.equal(calls, 3)
+  assert.equal(b.events.length, 0)
+  assert.equal(deferCase(b, s), true)
+})
+test('retrying a failed proctor request keeps the practitioner pitch and does not repeat successful work', async () => {
+  const b = practice(),
+    s = seminar('tiny', {}, true)
+  let calls = 0
+  const run = () =>
+    fill(
+      b,
+      '',
+      async (task, input, shape) => {
+        calls++
+        if (calls === 2) throw new ProviderError('timed out')
+        if (shape.stakes) return pitch
+        if (shape.challenge) return approval
+        if (shape.scene) return example
+        if (shape.verdict) return verdict
+        return agree
+      },
+      '',
+      s,
+    )
+  await assert.rejects(run(), ProviderError)
+  const q = await run()
+  assert.equal(calls, 6)
+  assert.equal(q.seminar.turns.filter((t) => t.speaker === 'Practitioner').length, 1)
+})
+
+test('a second proctor veto blocks writing even when the proposed decision changed', async () => {
+  const b = practice(),
+    session = seminar('tiny', {}, true)
+  const pitches = [pitch, improved]
+  let calls = 0
+  const ask = async (task, input, shape) => {
+    calls++
+    if (shape.stakes) return pitches.shift()
+    if (shape.challenge) return critique
+    assert.fail('no question should be written')
+  }
+  await assert.rejects(fill(b, '', ask, '', session), ProposalRejected)
+  assert.equal(calls, 4)
+  assert.equal(session.turns.filter((t) => t.speaker === 'Proctor').length, 2)
+})
+
+import { assistantTurn } from './js/provider.js'
+import { imageModels, illustrate } from './js/illustrations.js'
+
+test('thinking continuity stays in memory and only follows the same assistant and model', async () => {
+  const s = seminar('a')
+  const requests = []
+  const send = async (_, options) => {
+    requests.push(JSON.parse(options.body))
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: '{"clue":"Tracks under the bridge"}',
+            reasoning_details: [{ data: 'opaque-test' }],
+          },
+        },
+      ],
+    })
+  }
+  const ask = (model) => provider({ url: routerURL, model, thinking: true }, '', { calls: 0, ms: 0 }, send, s)
+  const plan = await ask('a')('plan', {}, { clue: 'string' })
+  const history = [assistantTurn(plan), { role: 'user', content: 'revise' }]
+  await ask('a')('plan', {}, { clue: 'string' }, false, history)
+  await ask('b')('plan', {}, { clue: 'string' }, false, history)
+  assert.equal(requests[1].messages[2].reasoning_details[0].data, 'opaque-test')
+  assert.equal(requests[2].messages[2].reasoning_details, undefined)
+  assert.ok(!JSON.stringify(s).includes('opaque-test'))
+})
+test('truncated thinking retries with thinking off and accepts wrapped structured output', async () => {
+  const settings = { url: routerURL, model: 'tiny', thinking: true }
+  const calls = []
+  const ask = provider(settings, '', { calls: 0, ms: 0 }, async (_, options) => {
+    calls.push(JSON.parse(options.body))
+    return Response.json({
+      choices: [
+        calls.length === 1
+          ? { finish_reason: 'length' }
+          : { message: { content: '<think>discard {"ok":false}</think> Final: {"ok":true}' } },
+      ],
+    })
+  })
+  assert.deepEqual(await ask('check', {}, { ok: 'boolean' }), { ok: true })
+  assert.deepEqual(
+    calls.map((c) => c.reasoning.enabled),
+    [true, false],
+  )
+  assert.equal(settings.thinking, true)
+})
+test('format rotation avoids the last five cases on a concept', () => {
+  const b = practice()
+  b.pool = []
+  const sequence = []
+  for (let i = 0; i < 22; i++) {
+    const item = specify(b, b.concepts[0])
+    assert.ok(!sequence.slice(-5).includes(item.format))
+    sequence.push(item.format)
+    b.pool.push({ ...item, id: 0 })
+  }
+  assert.equal(new Set(sequence).size, 10)
+})
+test('illustrations only accept inline raster output from the chosen image model', async () => {
+  const rows = imageModels(
+    ['image', 'text'].map((id) => ({
+      id,
+      architecture: { input_modalities: ['text'], output_modalities: [id] },
+    })),
+  )
+  assert.deepEqual(rows, [{ label: 'image', value: 'image|image' }])
+  const metrics = { calls: 0, ms: 0, priced: 0, cost: 0 }
+  const run = (src) =>
+    illustrate(
+      rows[0].value,
+      { q: 'case', why: 'why' },
+      'test',
+      metrics,
+      new AbortController().signal,
+      async (url, opts) => {
+        assert.equal(url, routerURL)
+        assert.deepEqual(JSON.parse(opts.body).modalities, ['image'])
+        return Response.json({
+          usage: { cost: 0.01 },
+          choices: [{ message: { images: [{ image_url: { url: src } }] } }],
+        })
+      },
+    )
+  await assert.rejects(run('https://example.com/image.png'), /No usable/)
+  const result = await run('data:image/png;base64,QUJD')
+  assert.equal(result.cost, 0.01)
+  assert.equal(metrics.calls, 2)
 })

@@ -950,3 +950,26 @@ summary::marker {
 #worlds p {
   white-space: pre-wrap;
 }
+
+.exampleArt {
+  width: min(100%, 480px);
+  max-height: 42svh;
+  object-fit: contain;
+  display: block;
+  margin: 1rem auto;
+  border-radius: var(--radius);
+}
+#illustration small {
+  display: block;
+}
+.caseFormat {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+#scene .decision {
+  display: block;
+  margin-top: calc(0.55em * var(--space));
+  color: var(--accent);
+  font-weight: 550;
+}

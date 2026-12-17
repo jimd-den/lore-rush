@@ -12,6 +12,8 @@ const palettes = {
 const colors = ['paper', 'ink', 'accent', 'sun']
 const fonts = {
   Literary: "Georgia, 'Times New Roman', serif",
+  Rounded: 'ui-rounded, "Trebuchet MS", system-ui, sans-serif',
+  Slab: 'Rockwell, "Courier New", monospace',
   Modern: 'system-ui, sans-serif',
   Terminal: 'ui-monospace, monospace',
   Classical: 'Palatino, "Book Antiqua", serif',
@@ -165,11 +167,15 @@ export function bindTheme(data, palette) {
       el('themeMessage').textContent = e instanceof SyntaxError ? 'Choose a JSON theme file.' : e.message
     }
   }
+  let lastFace
   return {
     question(q) {
       const t = stored()
-      if (t.type === 'Shuffle' && q)
-        q.face ??= Object.keys(fonts)[Math.floor(Math.random() * Object.keys(fonts).length)]
+      if (t.type === 'Shuffle' && q) {
+        const available = Object.keys(fonts).filter((k) => k !== lastFace)
+        q.face ??= available[Math.floor(Math.random() * available.length)]
+        lastFace = q.face
+      }
       el('scene').style.setProperty(
         '--face',
         t.type === 'Shuffle' ? (fonts[q?.face] ?? fonts.Modern) : 'var(--serif)',
