@@ -29,10 +29,32 @@ const standalone =
   'Make the case self-contained. Remove references to the reading and state the actual facts through an action or observation.'
 
 // Keep the reasoning on the feedback side of the answer.
+const explainsPattern =
+  /[—;]|\s[–-]\s|\b(?:because|therefore|hence|which means|this means|the reason|due to the fact|as a result|so that proves)\b|[.!?]\s+\p{Lu}/iu
 function explainsClaim(claim) {
-  return /[—;]|\s[–-]\s|\b(?:because|therefore|hence|which means|this means|the reason|due to the fact|as a result|so that proves)\b|[.!?]\s+\p{Lu}/iu.test(
-    claim,
-  )
+  return explainsPattern.test(claim)
+}
+// The rejection names the exact trigger and hands back the next draft's claim,
+// so the writer cuts the reasoning instead of re-rolling the same shape.
+export function claimRejection(claim) {
+  const match = claim.match(explainsPattern)
+  if (!match) return null
+  const trigger = match[0].trim()
+  const secondSentence = /^[.!?]\s+\p{Lu}$/u.test(match[0])
+  const cut = secondSentence ? match.index + 1 : match.index
+  const kept = claim
+    .slice(0, cut)
+    .trim()
+    .replace(/[\s,;:—–-]+$/u, '')
+  const moved = claim
+    .slice(secondSentence ? match.index + 1 : match.index)
+    .trim()
+    .replace(/[.!?]$/, '')
+  const usable = kept.split(/\s+/).length >= 3 && kept.length >= 10
+  const next = usable
+    ? `keep the scene and replace the claim with exactly: "${kept}${/[.!?]$/.test(kept) ? '' : '.'}"`
+    : 'keep the scene and rewrite the claim as one short sentence naming a single proposed action or prediction, with no reason attached'
+  return `The claim gives away the reasoning: it contains "${trigger}" in "${claim}". Next draft: ${next}. Move the explanation ("${moved}") to feedback; do not put it in the claim, and do not add a second sentence.`
 }
 
 export function playable(q) {
@@ -397,10 +419,7 @@ export async function generate(book, c, world, ask, rejection, session = seminar
   try {
     if (session.verified) return await explain(session, ask)
     if (refersToReading(q)) throw Error(standalone)
-    if (explainsClaim(claim))
-      throw Error(
-        'The claim gives away the reasoning. End with one proposed action or prediction. Move the explanation to feedback.',
-      )
+    if (explainsClaim(claim)) throw Error(claimRejection(claim))
     if (repeated) throw Error('Repeated draft. Replace the setting, action and decision.')
     if (draft.use !== undefined && (draft.use.trim().length < 12 || similar(draft.use, c.rule)))
       throw Error('Name a real task and the cost of a wrong decision before writing the scene.')

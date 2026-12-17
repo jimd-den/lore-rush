@@ -1278,7 +1278,19 @@ test('the writer sees the selected lore excerpt but the judge sees only the case
   assert.ok(result.seminar.turns.some((t) => t.text === s.setting))
 })
 
-import { playable } from './js/engine.js'
+import { playable, claimRejection } from './js/engine.js'
+test('claim rejection names the trigger and hands back the next claim', () => {
+  const message = claimRejection(
+    'Bugs Bunny should connect the device with terminal A as the negative terminal because the negatively charged ball is attracted to A.',
+  )
+  assert.match(message, /contains "because"/)
+  assert.match(
+    message,
+    /replace the claim with exactly: "Bugs Bunny should connect the device with terminal A as the negative terminal\."/,
+  )
+  assert.match(message, /Move the explanation \("because the negatively charged ball is attracted to A"\) to feedback/)
+  assert.equal(claimRejection('Bugs should approve the antenna repair.'), null)
+})
 test('the welding example fails before review and stays out of saved queues', async () => {
   const draft = {
     scene:
