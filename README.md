@@ -119,12 +119,22 @@ are reading in place until you select **New discussion**. Escape closes it.
 
 **Proctor review** is on by default in Settings → Model & difficulty.
 The app makes separate requests to the configured provider for each role.
-The practitioner proposes a decision, observation and stakes. The proctor
+The planner retrieves up to two supporting quotes from the same book, preferring
+links and prerequisites before overlapping terms. Recovery can expand this to
+four. Only the target concept receives learner credit. Links and word matches
+are suggestions and can be irrelevant. Short isolated facts get a simpler
+interpretation task without a compulsory professional setting.
+
+The practitioner proposes a judgment, observation and stakes. The proctor
 can approve it with guidance or challenge it. The practitioner gets one
 reply with the exact objection and prior proposal, followed by a fresh
 review. An unchanged decision and clue end the discussion early. A rejected
 proposal pair starts a different application if recovery rounds remain.
-The writer receives the approved proposal and proctor guidance. The blind
+Approval requires a verbatim excerpt from the primary passage, an inference
+and a changed condition. Code checks the excerpt and field structure.
+The model judges whether the reasoning holds. These checks cannot prove
+scientific validity, especially when the same model plays every role.
+The writer receives the approved proposal and reasoning contract. The blind
 critic receives neither. Only the writer can request web search.
 
 The discussion shows the model ID, elapsed times, assigned task, passage,
@@ -132,7 +142,8 @@ active worlds, draft, application checks, revision questions, verdict and
 feedback as they become available. These are the actual app instructions
 and model outputs selected for display. No API key or authorization header
 is included. **Inspect calls** shows prompts, structured replies or errors, temperature,
-latency and provider-reported cost. Stored messages include study passages,
+latency and provider-reported cost grouped by stage. The header separates
+case totals from calls in the latest refill. Stored messages include study passages,
 worlds and custom instructions. Treat the local library as private.
 The transcript contains spoilers. Viewing the brief before
 answering counts as assistance on that attempt.
@@ -244,6 +255,7 @@ ranks, slot machine, web expansion and mandatory end-of-round activities.
 | js/demo.js and js/starter.js | Offline materials, examples, reusable worlds and labeled benchmark fixtures |
 | js/learner.js | Evidence, difficulty, interleaving and review dates |
 | js/compiler.js | Source segmentation, batch analysis, evidence checks, concept links and resume state |
+| js/reasoning.js | Supporting passages, contract checks and repair routing |
 | js/engine.js | Case planning, proposal review, verification and feedback |
 | js/provider.js and js/free.js | Structured transport, validation, reasoning continuity and rate limits |
 | js/seminar.js | Transcript, snapshots and repair guidance |
@@ -269,7 +281,7 @@ calls. Continue resumes interrupted proposals and reviews in the open tab.
    world references, controlled comparisons and duplicate contexts.
 2. **Challenge**. A fresh request sees the evidence, the case and recent
    scenarios. It receives no target, author history, custom style or lore
-   brief. The critic returns TRUE, FALSE, UNCLEAR, TRIVIA or REPEAT with a
+   brief. The critic returns TRUE, FALSE, MISSING, UNSUPPORTED, UNCLEAR, TRIVIA or REPEAT with a
    reason. The critic must quote the observation from the scene and the
    proposed action or outcome from the claim. It receives no proposed use.
    The app checks both quotes and blocks explanations embedded in claims.
@@ -280,14 +292,20 @@ calls. Continue resumes interrupted proposals and reviews in the open tab.
    Its assessment of whether the explanation supports the claim must match
    the verdict. Only then can the app queue the case.
 
-The first content rejection returns a draft and objection to the writer.
-A second failure switches strategy, discards the conversation and preserves
-the target unless two verdict mismatches trigger a new target. A changed target requires a new draft and fresh checks. An identical draft skips the critic. After exhausting recovery rounds, another compiled concept can fill the
+With review enabled, a revealing claim, missing observation or revealing
+hint gets one targeted retry per field per plan. Any question edit returns
+to blind review. Unsupported mechanisms trigger expanded retrieval, while
+trivia and duplicates force new proposals. Other objections go to the writer
+before a strategy switch. A strategy switch clears the approved proposal
+and adds it to the next planning brief as an application to avoid.
+Two verdict mismatches can change the target truth value. An unchanged
+draft skips the critic. After two replacement applications or the round
+limit, another compiled concept can fill the
 queue. Deferred topics become eligible for priority recovery after two more
 answers. Manual focus stays on the selected concept.
 
 **Continue** in Inquiry or Seminar grants a new refill budget. It resumes a
-failed provider step or changes the application after a quality rejection.
+failed provider step or pending field repair, and changes the application after an exhausted proposal.
 **Start over** discards the pending work. A reload retains the discussion
 but clears the in-memory job. Archive → Inspect local data includes per-concept
 failure summaries and model outcomes under Metrics.

@@ -279,7 +279,36 @@ export function mount({ data, save }) {
       const cost = calls.every((call) => call.cost != null)
         ? '$' + calls.reduce((n, c) => n + c.cost, 0).toFixed(5)
         : 'Cost unknown'
-      $('stats').textContent = calls.length + ' calls · ' + (ms / 1000).toFixed(1) + ' s · ' + cost
+      const groups = new Map()
+      for (const call of calls) {
+        const label = call.stage || stageOf(call.messages[0].content)
+        const item = groups.get(label) || { count: 0, ms: 0, cost: 0 }
+        item.count++
+        item.ms += call.ms || 0
+        item.cost = item.cost == null || call.cost == null ? null : item.cost + call.cost
+        groups.set(label, item)
+      }
+      const last = calls.at(-1).refill
+      const subtotal = last
+        ? ' · ' + calls.filter((c) => c.refill === last).length + ' in refill ' + last
+        : ''
+      $('stats').textContent = calls.length + ' calls · ' + (ms / 1000).toFixed(1) + ' s · ' + cost + subtotal
+      if (inspecting)
+        $('stats').textContent +=
+          ' · ' +
+          [...groups]
+            .map(
+              ([label, g]) =>
+                label +
+                ' ×' +
+                g.count +
+                ' (' +
+                (g.ms / 1000).toFixed(1) +
+                's' +
+                (g.cost == null ? '' : ', $' + g.cost.toFixed(5)) +
+                ')',
+            )
+            .join(' · ')
     }
     if (!trace) {
       log.textContent = latest
@@ -383,6 +412,7 @@ export function mount({ data, save }) {
 
   // The generation pipeline, named as it runs, so a pause is never a mystery.
   const stages = [
+    ['Repair:', 'repairing one field'],
     ['Practitioner:', 'proposing a practical decision'],
     ['Proctor:', 'reviewing the proposal'],
     ['How do people', 'writing the case'],
@@ -475,6 +505,7 @@ export function mount({ data, save }) {
     session.setting ??= compose(data.worlds, b.serial)
     if (b.focus && !resume) {
       session.concept = b.concepts[b.focus.id]
+      note(session, 'Selection', session.concept.name + ' · Focused practice')
       session.repairFor = b.states[b.focus.id]?.last
     }
     let accepted,
@@ -484,6 +515,16 @@ export function mount({ data, save }) {
     let retry = true,
       feedback = resume?.feedback || ''
     const rounds = cfg.roundLimit || 5
+    let replacements = 0
+    session.refill = (session.refill || 0) + 1
+    note(
+      session,
+      'Refill ' + session.refill,
+      allowance.remaining +
+        ' calls remaining in shared budget · ' +
+        session.exchanges.length +
+        ' prior calls on this case',
+    )
     for (let attempt = 0; attempt < rounds && version === epoch; attempt++) {
       m.attempts++
       attemptNo = attempt + 1
@@ -509,6 +550,7 @@ export function mount({ data, save }) {
           (...args) => {
             if (version !== epoch) throw Error('Source or configuration changed')
             stage = stageOf(args[0])
+            session.stage = stage
             const pending = ask(...args)
             showStatus()
             return pending.then((result) => {
@@ -534,7 +576,10 @@ export function mount({ data, save }) {
         if (version !== epoch) break
         const providerFailure = e instanceof ProviderError
         const rejected = e instanceof ProposalRejected
-        const exhausted = attempt + 1 >= rounds
+        const replace = rejected || (!providerFailure && !session.patch && session.fresh)
+        const capped = replace && ++replacements > 2
+        const exhausted = capped || attempt + 1 >= rounds
+        if (capped) note(session, 'Recovery limit', 'Two new applications tried in this refill.')
         const recoverable =
           providerFailure &&
           /Malformed model output|Missing model output|Invalid JSON response|ran out of output budget/.test(
@@ -568,14 +613,14 @@ export function mount({ data, save }) {
         }
         if (!providerFailure && exhausted) {
           entry.after = current.events.length + 2
-          session.blocked = true
+          session.blocked = !session.patch
           if (budget > 1 && deferCase(current, session)) {
             m.invalid++
             deferred = true
             break
           }
         }
-        if (!pause && (rejected || (!providerFailure && attempt === 2))) {
+        if (!pause && (rejected || (!session.proctored && !providerFailure && attempt === 2))) {
           reframe(session, e.message)
           session.setting = compose(data.worlds, b.serial + attempt)
         }

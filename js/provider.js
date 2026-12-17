@@ -162,7 +162,7 @@ export function provider(
         allowance.remaining--
       }
       const start = Date.now()
-      const exchange = { messages: [...messages], heat }
+      const exchange = { messages: [...messages], heat, stage: session?.stage, refill: session?.refill }
       if (router) {
         exchange.model = selected
         exchange.thinking = useThinking

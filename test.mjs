@@ -523,7 +523,7 @@ test('create, challenge, explain take three calls with no target, style or lore 
       }
       if (task.startsWith('Challenge')) {
         assert.equal(history, undefined)
-        assert.deepEqual(Object.keys(input).sort(), ['claim', 'passage', 'priorCases', 'scene'])
+        assert.deepEqual(Object.keys(input).sort(), ['claim', 'passage', 'priorCases', 'scene', 'support'])
         return verdict
       }
       assert.equal(input.writingStyle, 'brief')
@@ -534,7 +534,7 @@ test('create, challenge, explain take three calls with no target, style or lore 
   )
   assert.deepEqual(steps, ['How', 'Challenge', 'Give'])
   assert.equal(q.a, false)
-  assert.equal(q.quote, b.concepts[0].quote)
+  assert.ok(q.quote.startsWith(b.concepts[0].quote))
   assert.ok(q.seminar.turns.some((t) => t.speaker === 'Blind check'))
 })
 
@@ -1423,7 +1423,13 @@ const improved = {
   stakes: 'Both loads could hit the receiver at once.',
 }
 const critique = { verdict: 'REVISE', challenge: 'What keeps air from slowing the page?' }
-const approval = { verdict: 'READY', challenge: 'Keep the simultaneous release visible.' }
+const approval = {
+  evidence: 'regardless of mass',
+  inference: 'The loads arrive together.',
+  change: 'Delayed release staggers arrival.',
+  verdict: 'READY',
+  challenge: 'Keep the simultaneous release visible.',
+}
 test('proctor challenge is answered in context, then independently judged without the plan', async () => {
   const s = seminar('tiny', {}, true)
   const calls = []
@@ -1670,4 +1676,189 @@ test('a refill budget stops requests before another charge, including provider r
     await assert.rejects(ask('test', {}, { ok: 'boolean' }), /limit reached/)
     assert.equal(calls, 1)
   }
+})
+
+import { evidenceFor } from './js/reasoning.js'
+test('context stays in the book, prefers linked passages and expands only when needed', () => {
+  const concepts = [
+    'Electron charge',
+    'Charge transfer',
+    'Electrical neutrality',
+    'Electron affinity',
+    'Electron detector',
+  ].map((name, id) => ({ id, name, rule: name, quote: name + ' fact', links: [] }))
+  concepts[0].links = [1, 2]
+  concepts[4].source = 'unrelated'
+  const b = { concepts }
+  assert.deepEqual(
+    evidenceFor(b, concepts[0]).support.map((s) => s.name),
+    ['Charge transfer', 'Electrical neutrality'],
+  )
+  assert.equal(evidenceFor(b, concepts[0], true).support.length, 3)
+})
+
+test('invented proctor evidence cannot authorize the writer', async () => {
+  const s = seminar('tiny', {}, true)
+  const b = practice()
+  await assert.rejects(
+    generate(
+      b,
+      b.concepts[0],
+      '',
+      async (task, input, shape, heat, history) => {
+        if (shape.stakes) return history.length ? improved : pitch
+        if (shape.challenge) return { ...approval, evidence: 'Dust guarantees negative charge' }
+        assert.fail('unverified contract reached writer')
+      },
+      '',
+      s,
+    ),
+    ProposalRejected,
+  )
+  assert.match(s.turns.find((t) => t.speaker === 'Proctor').text, /exact target evidence/)
+})
+
+test('antenna approval without a result gets a scene repair, preserving the decision and rerunning the blind check', async () => {
+  const b = practice()
+  const c = {
+    id: 0,
+    links: [],
+    name: 'Electron negative charge',
+    rule: 'Electrons carry negative charge.',
+    quote: 'Electrons carry negative charge.',
+  }
+  b.concepts = [c]
+  const plan = {
+    decision: 'Should Bugs accept the positive label?',
+    clue: 'Only electrons were sampled from the antenna.',
+    stakes: 'A mislabeled sample.',
+  }
+  const draft = {
+    use: 'Label the collected sample',
+    scene: 'Bugs samples particles from an antenna and runs a particle identification test.',
+    claim: 'Bugs should label the collected particles positive.',
+    context: 'antenna sample',
+  }
+  const s = seminar('tiny', {}, true)
+  const stages = []
+  const run = () =>
+    generate(
+      b,
+      c,
+      '',
+      async (task, input, shape) => {
+        stages.push(task.split(' ')[0])
+        if (task.startsWith('Repair:')) {
+          assert.deepEqual(Object.keys(shape), ['scene'])
+          assert.equal(input.draft.claim, draft.claim)
+          return { scene: draft.scene + ' ' + plan.clue }
+        }
+        if (shape.stakes) return plan
+        if (shape.challenge)
+          return {
+            ...approval,
+            evidence: c.quote,
+            inference: 'The particles carry negative charge.',
+            change: 'A different particle identification would remove this evidence.',
+          }
+        if (shape.scene) return draft
+        if (shape.verdict) {
+          assert.equal(input.contract, undefined)
+          assert.equal(input.claim, draft.claim)
+          if (!input.scene.includes(plan.clue))
+            return { ...verdict, verdict: 'MISSING', reason: 'Test result missing.' }
+          return {
+            ...verdict,
+            reason: 'Electrons are negative.',
+            detail: 'Only electrons',
+            decision: 'label the collected particles positive',
+          }
+        }
+        return { ...agree, why: 'Electrons are negative.' }
+      },
+      '',
+      s,
+    )
+  await assert.rejects(run(), /MISSING/)
+  const q = await run()
+  assert.equal(q.claim, draft.claim)
+  assert.deepEqual(stages, ['Practitioner:', 'Proctor:', 'How', 'Challenge', 'Repair:', 'Challenge', 'Give'])
+  assert.equal(q.seminar.turns.filter((t) => t.speaker === 'Reasoning contract').length, 1)
+})
+
+test('claim-only correction keeps scene, and unsupported mechanism discards the approved plan', async () => {
+  const b = practice(),
+    s = seminar('tiny', {}, true)
+  let proposals = 0
+  const run = () =>
+    generate(
+      b,
+      b.concepts[0],
+      '',
+      async (task, input, shape) => {
+        if (shape.stakes) {
+          if (++proposals === 2) {
+            assert.ok(input.avoid[0].includes(pitch.decision))
+            assert.match(input.focus, /relaxed/)
+            return improved
+          }
+          return pitch
+        }
+        if (shape.challenge) return approval
+        if (task.startsWith('Repair:')) {
+          assert.deepEqual(Object.keys(shape), ['claim'])
+          return { claim: example.claim }
+        }
+        if (shape.scene)
+          return proposals === 1
+            ? { ...example, claim: example.claim + ' Because the atlas weighs more.' }
+            : { ...example, scene: 'Two loads start at the same height in a vacuum drop experiment.' }
+        if (shape.verdict) {
+          if (proposals === 1) assert.equal(input.scene, example.scene)
+          return proposals === 1
+            ? { ...verdict, verdict: 'UNSUPPORTED', reason: 'Unsupported mechanism' }
+            : verdict
+        }
+        return agree
+      },
+      '',
+      s,
+    )
+  await assert.rejects(run(), /gives away/)
+  await assert.rejects(run(), /UNSUPPORTED/)
+  assert.equal(s.rounds, undefined)
+  await run()
+  assert.equal(proposals, 2)
+  assert.equal(b.events.length, 0)
+})
+
+test('a revealing hint costs only a hint call and preserves the approved explanation', async () => {
+  const b = practice(),
+    s = seminar('tiny', {}, true)
+  let calls = 0
+  const run = () =>
+    generate(
+      b,
+      b.concepts[0],
+      '',
+      async (task, input, shape) => {
+        calls++
+        if (calls === 6) {
+          assert.deepEqual(Object.keys(shape), ['hint'])
+          return { hint: agree.hint }
+        }
+        if (shape.stakes) return improved
+        if (shape.challenge) return approval
+        if (shape.scene) return example
+        if (shape.verdict) return verdict
+        return { ...agree, hint: example.claim }
+      },
+      '',
+      s,
+    )
+  await assert.rejects(run(), /hint reveals/)
+  const q = await run()
+  assert.equal(calls, 6)
+  assert.equal(q.hint, agree.hint)
+  assert.ok(q.why.includes(agree.why))
 })
