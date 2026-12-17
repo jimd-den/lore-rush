@@ -130,8 +130,9 @@ can approve it with guidance or challenge it. The practitioner gets one
 reply with the exact objection and prior proposal, followed by a fresh
 review. An unchanged decision and clue end the discussion early. A rejected
 proposal pair starts a different application if recovery rounds remain.
-Approval requires a verbatim excerpt from the primary passage, an inference
-and a changed condition. Code checks the excerpt and field structure.
+The app attaches the stored concept quote after checking it against the
+primary passage, falling back to that passage if needed. The proctor supplies
+an inference and a changed condition. Code checks the field structure.
 The model judges whether the reasoning holds. These checks cannot prove
 scientific validity, especially when the same model plays every role.
 The writer receives the approved proposal and reasoning contract. The blind
@@ -282,11 +283,13 @@ calls. Continue resumes interrupted proposals and reviews in the open tab.
 2. **Challenge**. A fresh request sees the evidence, the case and recent
    scenarios. It receives no target, author history, custom style or lore
    brief. The critic returns TRUE, FALSE, MISSING, UNSUPPORTED, UNCLEAR, TRIVIA or REPEAT with a
-   reason. The critic must quote the observation from the scene and the
-   proposed action or outcome from the claim. It receives no proposed use.
-   The app checks both quotes and blocks explanations embedded in claims.
+   reason. In reviewed cases the critic selects a numbered observation.
+   The app resolves it to the original sentence and pairs it with the actual
+   claim. NONE or a copied claim requires revision. Quick mode checks literal
+   excerpts of the observation and proposed action. Neither mode sends the
+   proposed use to the critic. The app blocks explanations embedded in claims.
    These checks are heuristics. They cannot guarantee a case is realistic
-   or understandable to every learner. Only a matching definite verdict advances. Analogies without
+   or understandable to every learner. Only a matching definite verdict advances. Quick-mode analogies without
    shared vocabulary also need exact excerpts from both texts in this call.
 3. **Explain**. A fresh request generates a hint, explanation and implication.
    Its assessment of whether the explanation supports the claim must match

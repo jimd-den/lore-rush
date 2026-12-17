@@ -1,4 +1,4 @@
-import { evidenceFor, contractIssue, repairFor } from './reasoning.js'
+import { evidenceFor, contractIssue, repairFor, observations } from './reasoning.js'
 import { ProviderError, assistantTurn } from './provider.js'
 import { seminar, note, snapshot } from './seminar.js'
 export { provider, openRouter, validate, ProviderError } from './provider.js'
@@ -22,7 +22,7 @@ const types = [
 ]
 // Cases must make sense to someone who has never seen the study material.
 export function refersToReading(text) {
-  return /\b(?:passage|excerpt|source material|reading material|study material|provided (?:material|information|context)|above (?:text|statement|example)|(?:the|this|that|our|given|provided|original|assigned|above|preceding|following) (?:source|text|reading|article|chapter|paragraph|document|lesson|textbook|author|extract|narrator|assigned material)|as (?:stated|described|mentioned|explained|noted|shown) (?:above|below|earlier|in the reading)|according to (?:the )?(?:material|selection|notes|provided|above)|based on (?:the )?(?:material|reading|selection))\b/i.test(
+  return /\b(?:passage|excerpt|source material|reading material|study material|provided (?:material|information|context)|above (?:text|statement|example)|(?:the|this|that|our|given|provided|original|assigned|above|preceding|following) (?:source(?![’']s\s+(?:label|beam|emission|output)\b|\s+(?:emits|emitted|releases|produces|radiates|sends|label|beam))|text|reading|article|chapter|paragraph|document|lesson|textbook|author|extract|narrator|assigned material)|as (?:stated|described|mentioned|explained|noted|shown) (?:above|below|earlier|in the reading)|according to (?:the )?(?:material|selection|notes|provided|above)|based on (?:the )?(?:material|reading|selection))\b/i.test(
     text.normalize('NFKC').replace(/\s+/g, ' '),
   )
 }
@@ -257,43 +257,47 @@ async function workshop(session, ask, brief) {
         continue
       }
       turn.review = await ask(
-        'Proctor: Test the inference before adding fiction. READY only if the actual observation and target evidence settle the question. Reject unsupported mechanisms, assumptions disguised as facts, missing results and trivia. In evidence copy a decisive exact phrase from primary. In inference state what follows using only supplied facts. In change give one changed observation and its different implication. In challenge tell the writer what matters. For REVISE ask one concrete repair question and use "-" for unavailable fields.',
+        'Proctor: Test the inference before adding fiction. READY only if the actual observation and target evidence settle the question. Reject unsupported mechanisms, assumptions disguised as facts, missing results and trivia. Use targetQuote as the fixed evidence. Do not transcribe it. A property alone cannot establish a mechanism. Require a supporting law for causal predictions. A change must vary a scene input, never contradict the rule. In inference state what follows using only supplied facts. In change give one changed observation and its different implication. In challenge tell the writer what matters. For REVISE ask one concrete repair question and use "-" for unavailable fields.',
         {
           rule: brief.rule,
           conditions: brief.conditions,
           primary: brief.primary,
+          targetQuote: brief.targetQuote,
           support: brief.support,
           proposal: turn.plan,
         },
         {
           verdict: ['READY', 'REVISE'],
           challenge: string,
-          evidence: string,
           inference: string,
           change: string,
         },
       )
-      const issue = turn.review.verdict === 'READY' && contractIssue(turn.review, brief.primary)
+      const issue = turn.review.verdict === 'READY' && contractIssue(turn.review)
       if (issue) turn.review = { verdict: 'REVISE', challenge: issue }
       note(session, 'Proctor', turn.review.verdict + ' · ' + turn.review.challenge)
-      if (
-        !/[?？]$/.test(decision.trim()) ||
-        similar(decision, brief.rule) ||
-        similar(decision, clue) ||
-        similar(decision, stakes) ||
-        [decision, clue, stakes].some((t) => t.trim().length < 5 || refersToReading(t))
-      ) {
+      const faults = []
+      if (!/[?？]$/.test(decision.trim())) faults.push('End the decision with a question mark.')
+      if (similar(decision, brief.rule)) faults.push('Apply the rule instead of reciting it.')
+      if (similar(decision, clue)) faults.push('Give an observed result distinct from the proposed action.')
+      if (similar(decision, stakes)) faults.push('Describe a consequence different from the decision.')
+      for (const [name, value] of Object.entries({ decision, clue, stakes })) {
+        if (value.trim().length < 5) faults.push('Complete the ' + name + ' field.')
+        if (refersToReading(value)) faults.push('Remove the reading reference in ' + name + '.')
+      }
+      if (faults.length) {
         turn.review = {
           verdict: 'REVISE',
-          challenge:
-            (turn.review.verdict === 'REVISE' ? turn.review.challenge + ' ' : '') +
-            'Who has to choose between two actions? Write their choice as a question ending in a question mark. Give an observation that changes their choice.',
+          challenge: [turn.review.verdict === 'REVISE' ? turn.review.challenge : '', ...faults]
+            .filter(Boolean)
+            .join(' '),
         }
         note(session, 'Application check', turn.review.challenge)
       }
     }
     if (turn.review.verdict === 'READY') {
-      const { evidence, inference, change, challenge } = turn.review
+      const { inference, change, challenge } = turn.review
+      const evidence = brief.targetQuote
       if (!turn.logged)
         note(
           session,
@@ -355,6 +359,7 @@ export async function generate(book, c, world, ask, rejection, session = seminar
   spec.answer ??= Math.imul(spec.ordinal + 17, 2654435761) >>> 0 < 2147483648
   session.path = (session.proctored ? 'Propose · Review · ' : '') + 'Create · Challenge · Explain'
   const { primary, support, passage: source } = (session.context ??= evidenceFor(book, c, session.expand))
+  const targetQuote = c.quote && primary.includes(c.quote) ? c.quote : primary
   const state = book.states[c.id]
   const cases = book.pool.filter((p) => p.id === c.id && playable(p))
   const lastCase =
@@ -373,11 +378,9 @@ export async function generate(book, c, world, ask, rejection, session = seminar
       ].filter(Boolean),
     ),
   ]
-  const simple =
-    session.proctored && (session.expand || session.reframes || (!support.length && primary.length < 180))
+  const simple = session.proctored && (session.expand || session.reframes || primary.length < 180)
   const strategy = simple
-    ? 'Interpret one observation. Skip elaborate tests and forced consequences. Optional direction: ' +
-      strategies[spec.kind]
+    ? 'Interpret one concrete observation or correct a real labeling mistake. Skip elaborate tests and forced consequences.'
     : strategies[spec.kind]
   const beginner = !state || spec.level < 0.4 || state?.misses > 0
   const lenses = [
@@ -419,20 +422,31 @@ export async function generate(book, c, world, ask, rejection, session = seminar
     session.introduced = true
     session.fresh = false
   }
-  const previousScene = world
-    ? book.pool.findLast((p) => p.world === world && playable(p) && p.id !== c.id)?.q
-    : undefined
+  const previousScene =
+    world && !simple
+      ? book.pool.findLast((p) => p.world === world && playable(p) && p.id !== c.id)?.q
+      : undefined
   const guidance = session.proctored
     ? await workshop(session, ask, {
         rule: c.rule,
         conditions: c.conditions,
         related: spec.related,
         task: strategy,
+        targetQuote,
         primary,
         support,
         focus: structure,
         length: session.lengthGuide,
-        avoid: [session.avoidPlan, ...avoidCases].filter(Boolean).slice(0, 3),
+        avoid: [
+          session.avoidPlan,
+          ...new Set(
+            [state?.seen?.at(-1), ...cases.slice(-3).map((p) => p.context)].filter(
+              (label) => label && label.length <= 80 && !/[.!?]$/.test(label),
+            ),
+          ),
+        ]
+          .filter(Boolean)
+          .slice(0, 4),
       })
     : undefined
   if (session.patch && session.patch.field !== 'hint') {
@@ -488,7 +502,7 @@ export async function generate(book, c, world, ask, rejection, session = seminar
       ...guidance,
       world: setting || undefined,
       previousScene,
-      ...(avoidCases.length
+      ...(!guidance && avoidCases.length
         ? { avoid: avoidCases, instruction: 'Change the setting, action and decision.' }
         : {}),
       ...(rejection && !session.rejected?.length ? { correction: rejection } : {}),
@@ -524,7 +538,7 @@ export async function generate(book, c, world, ask, rejection, session = seminar
       throw Error(
         'Give the actor a specific prediction that can be judged true or false. Remove all questions.',
       )
-    // Without a shared term the same challenge must also quote both sides of the analogy.
+    // Flag transfer cases for an explicit link to the primary evidence.
     const terms = tokens(c.name + ' ' + c.rule + ' ' + (c.quote || primary))
     const generic = new Set(
       'this that they from with have which these those each into will only also same their than when what then where there could would should about more does'.split(
@@ -593,25 +607,29 @@ export async function generate(book, c, world, ask, rejection, session = seminar
       )
     const probe = 'What practical choice does the learner face, and which observation helps them decide?'
     note(session, 'Facilitator', probe)
+    const indexed = session.proctored ? observations(scene) : null
     const v = await ask(
-      'Challenge this case using only the primary passage, supporting quotes and explicit scene facts. TRUE if the claim follows, FALSE if contradicted. MISSING for an omitted observation, UNSUPPORTED for a mechanism beyond the evidence, UNCLEAR for other ambiguity. REPEAT for a reused decision. TRIVIA unless a plausible real decision, interpretation or prediction requires BOTH the primary passage and a scene fact. Supporting facts alone are insufficient. Reject fictional mechanisms even if stated in the scene. Reject invented mechanisms, decorative stories, explained answers and disguised definitions. In reason identify what could go wrong if someone acts on the wrong conclusion. In detail quote the decisive observation from the scene exactly. Consider all supporting clues in your verdict. In decision quote the proposed action or predicted result from the claim. Use "-" if absent. Give a short reason.' +
+      'Challenge this case using only the primary passage, supporting quotes and explicit scene facts. TRUE if the claim follows, FALSE if contradicted. MISSING for an omitted observation, UNSUPPORTED for a mechanism beyond the evidence, UNCLEAR for other ambiguity. REPEAT for a reused decision. TRIVIA unless a plausible real decision, interpretation or prediction requires BOTH the primary passage and a scene fact. Supporting facts alone are insufficient. Reject fictional mechanisms even if stated in the scene. Reject invented mechanisms, decorative stories, explained answers and disguised definitions. In reason identify what could go wrong if someone acts on the wrong conclusion. Consider all clues. Give a short reason.' +
+        (indexed
+          ? ' In observation select the ID of the decisive scene result. If none, return MISSING with NONE. Never select an option that simply restates the claim. Explain how targetQuote applies.'
+          : ' In detail quote the decisive observation from the scene exactly. In decision quote the proposed action or predicted result from the claim. Use "-" if absent.') +
         (beginner
           ? ' Reject as TRIVIA if a beginner must know unexplained jargon or recall a hidden fact to choose.'
           : '') +
-        (transfer ? ' In evidence quote the matching phrase from the primary passage.' : ''),
+        (transfer && !indexed ? ' In evidence quote the matching phrase from the primary passage.' : ''),
       {
         passage: primary,
         ...(support.length ? { support } : {}),
-        scene,
+        ...(indexed ? { scene: indexed, targetQuote } : { scene }),
         claim,
         priorCases: avoidCases.length ? avoidCases : undefined,
       },
       {
         verdict: ['TRUE', 'FALSE', 'MISSING', 'UNSUPPORTED', 'UNCLEAR', 'TRIVIA', 'REPEAT'],
         reason: string,
-        detail: string,
-        decision: string,
-        ...(transfer ? { evidence: string } : {}),
+        ...(indexed
+          ? { observation: [...Object.keys(indexed), 'NONE'] }
+          : { detail: string, decision: string, ...(transfer ? { evidence: string } : {}) }),
       },
     )
     note(session, 'Blind check', v.verdict + ' · ' + v.reason)
@@ -624,16 +642,32 @@ export async function generate(book, c, world, ask, rejection, session = seminar
             ? ' Give a beginner an everyday clue and a decision that depends on it.'
             : ''),
       )
-    const quoted = (text, phrase) => phrase?.trim().length >= 3 && text.includes(phrase.trim())
-    if (transfer && (!quoted(primary, v.evidence) || v.evidence.trim().length < 6))
-      throw Error('No shared topic with the source')
-    if (!quoted(scene, v.detail) || !quoted(claim, v.decision) || similar(v.detail, v.decision)) {
-      throw Error(
-        'Separate the clue from the decision. Show a concrete observation in the scene, then propose a different action or outcome to judge.',
-      )
+    if (indexed) {
+      const detail = indexed[v.observation]
+      if (!detail || !Object.hasOwn(indexed, v.observation))
+        throw Error('MISSING · Reviewer found no decisive observation. Show the actual result.')
+      const clean = (text) =>
+        text
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .replace(/[.!?]+$/, '')
+          .trim()
+      if (clean(detail).includes(clean(claim)))
+        throw Error('MISSING · The selected observation repeats the claim. Give independent evidence.')
+      note(session, 'Practical check', v.observation + ' · ' + detail + ' → ' + claim)
+      if (transfer) note(session, 'Transfer', targetQuote + ' ↔ ' + detail)
+    } else {
+      const quoted = (text, phrase) => phrase?.trim().length >= 3 && text.includes(phrase.trim())
+      if (transfer && (!quoted(primary, v.evidence) || v.evidence.trim().length < 6))
+        throw Error('No shared topic with the source')
+      if (!quoted(scene, v.detail) || !quoted(claim, v.decision) || similar(v.detail, v.decision)) {
+        throw Error(
+          'Separate the clue from the decision. Show a concrete observation in the scene, then propose a different action or outcome to judge.',
+        )
+      }
+      note(session, 'Practical check', v.detail + ' → ' + v.decision)
+      if (transfer) note(session, 'Transfer', v.evidence + ' ↔ ' + v.detail)
     }
-    note(session, 'Practical check', v.detail + ' → ' + v.decision)
-    if (transfer) note(session, 'Transfer', v.evidence + ' ↔ ' + v.detail)
     if ((v.verdict === 'TRUE') !== spec.answer) {
       session.mismatches = (session.mismatches || 0) + 1
       throw Error('Verdict mismatch. ' + v.reason)

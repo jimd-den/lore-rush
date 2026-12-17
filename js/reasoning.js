@@ -27,10 +27,16 @@ export function evidenceFor(book, target, expand = false) {
   return { primary, support, passage: [primary, ...support.map((s) => s.quote)].join('\n') }
 }
 
-export function contractIssue(review, primary) {
-  const quote = review.evidence?.trim()
-  if (!quote || quote.length < Math.min(6, primary.trim().length) || !primary.includes(quote))
-    return 'Quote the exact target evidence. Drop any mechanism the passages cannot establish.'
+// Scene IDs let the reviewer point to exact original text without copying it.
+export function observations(scene) {
+  const parts =
+    typeof Intl.Segmenter === 'function'
+      ? [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(scene)].map((s) => s.segment)
+      : scene.split(/(?<=[.!?])\s+/)
+  return Object.fromEntries(parts.map((text, i) => ['S' + (i + 1), text.trim()]))
+}
+
+export function contractIssue(review) {
   if (
     [review.inference, review.change].some((v) => !v || v.trim().length < 8) ||
     review.inference === review.change

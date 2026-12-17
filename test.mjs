@@ -1424,7 +1424,6 @@ const improved = {
 }
 const critique = { verdict: 'REVISE', challenge: 'What keeps air from slowing the page?' }
 const approval = {
-  evidence: 'regardless of mass',
   inference: 'The loads arrive together.',
   change: 'Delayed release staggers arrival.',
   verdict: 'READY',
@@ -1459,7 +1458,7 @@ test('proctor challenge is answered in context, then independently judged withou
       assert.equal(input.proposal, undefined)
       assert.equal(input.proctor, undefined)
       assert.equal(history, undefined)
-      return verdict
+      return { ...verdict, observation: 'S1' }
     }
     return agree
   }
@@ -1513,7 +1512,7 @@ test('retrying a failed proctor request keeps the practitioner pitch and does no
         if (shape.stakes) return pitch
         if (shape.challenge) return approval
         if (shape.scene) return example
-        if (shape.verdict) return verdict
+        if (shape.verdict) return { ...verdict, observation: 'S1' }
         return agree
       },
       '',
@@ -1654,7 +1653,7 @@ test('long evidence and extended scene survive planning, review and explanation'
   const b = practice()
   const q = await generate(b, b.concepts[0], '', async (task, input, shape) => {
     if (shape.scene) return { ...example, scene: clue + example.scene }
-    if (shape.verdict) return verdict
+    if (shape.verdict) return { ...verdict, observation: 'S1' }
     return agree
   })
   assert.ok(q.q.length > 600)
@@ -1697,25 +1696,38 @@ test('context stays in the book, prefers linked passages and expands only when n
   assert.equal(evidenceFor(b, concepts[0], true).support.length, 3)
 })
 
-test('invented proctor evidence cannot authorize the writer', async () => {
-  const s = seminar('tiny', {}, true)
-  const b = practice()
-  await assert.rejects(
-    generate(
-      b,
-      b.concepts[0],
-      '',
-      async (task, input, shape, heat, history) => {
-        if (shape.stakes) return history.length ? improved : pitch
-        if (shape.challenge) return { ...approval, evidence: 'Dust guarantees negative charge' }
-        assert.fail('unverified contract reached writer')
-      },
-      '',
-      s,
-    ),
-    ProposalRejected,
+test('proctor and reviewer use app-owned evidence without transcribing any excerpts', async () => {
+  const s = seminar('tiny', {}, true),
+    b = practice()
+  const q = await generate(
+    b,
+    b.concepts[0],
+    '',
+    async (task, input, shape) => {
+      if (shape.stakes) return improved
+      if (shape.challenge) {
+        assert.equal(shape.evidence, undefined)
+        assert.equal(input.targetQuote, b.concepts[0].quote)
+        return approval
+      }
+      if (shape.scene) {
+        assert.equal(input.contract.evidence, b.concepts[0].quote)
+        return { ...example, scene: 'Mira checks the clock. ' + example.scene }
+      }
+      if (shape.verdict) {
+        assert.deepEqual(shape.observation, ['S1', 'S2', 'NONE'])
+        assert.equal(input.scene.S2, example.scene)
+        assert.equal(input.contract, undefined)
+        return { observation: 'S2', verdict: 'FALSE', reason: verdict.reason }
+      }
+      return agree
+    },
+    '',
+    s,
   )
-  assert.match(s.turns.find((t) => t.speaker === 'Proctor').text, /exact target evidence/)
+  assert.ok(
+    q.seminar.turns.some((t) => t.speaker === 'Practical check' && t.text.includes('S2 · ' + example.scene)),
+  )
 })
 
 test('antenna approval without a result gets a scene repair, preserving the decision and rerunning the blind check', async () => {
@@ -1757,7 +1769,6 @@ test('antenna approval without a result gets a scene repair, preserving the deci
         if (shape.challenge)
           return {
             ...approval,
-            evidence: c.quote,
             inference: 'The particles carry negative charge.',
             change: 'A different particle identification would remove this evidence.',
           }
@@ -1765,12 +1776,12 @@ test('antenna approval without a result gets a scene repair, preserving the deci
         if (shape.verdict) {
           assert.equal(input.contract, undefined)
           assert.equal(input.claim, draft.claim)
-          if (!input.scene.includes(plan.clue))
+          if (!Object.values(input.scene).includes(plan.clue))
             return { ...verdict, verdict: 'MISSING', reason: 'Test result missing.' }
           return {
             ...verdict,
             reason: 'Electrons are negative.',
-            detail: 'Only electrons',
+            observation: 'S2',
             decision: 'label the collected particles positive',
           }
         }
@@ -1814,10 +1825,10 @@ test('claim-only correction keeps scene, and unsupported mechanism discards the 
             ? { ...example, claim: example.claim + ' Because the atlas weighs more.' }
             : { ...example, scene: 'Two loads start at the same height in a vacuum drop experiment.' }
         if (shape.verdict) {
-          if (proposals === 1) assert.equal(input.scene, example.scene)
+          if (proposals === 1) assert.equal(input.scene.S1, example.scene)
           return proposals === 1
             ? { ...verdict, verdict: 'UNSUPPORTED', reason: 'Unsupported mechanism' }
-            : verdict
+            : { ...verdict, observation: 'S1' }
         }
         return agree
       },
@@ -1850,7 +1861,7 @@ test('a revealing hint costs only a hint call and preserves the approved explana
         if (shape.stakes) return improved
         if (shape.challenge) return approval
         if (shape.scene) return example
-        if (shape.verdict) return verdict
+        if (shape.verdict) return { ...verdict, observation: 'S1' }
         return { ...agree, hint: example.claim }
       },
       '',
@@ -1861,4 +1872,65 @@ test('a revealing hint costs only a hint call and preserves the approved explana
   assert.equal(calls, 6)
   assert.equal(q.hint, agree.hint)
   assert.ok(q.why.includes(agree.why))
+})
+
+test('physical emitters and reading references are distinct', () => {
+  assert.equal(refersToReading("The source's label shows β−."), false)
+  assert.equal(refersToReading('The source emits a beam.'), false)
+  assert.equal(refersToReading('The source states that electrons are negative.'), true)
+  assert.equal(refersToReading("The source's author argues otherwise."), true)
+})
+test('a positive review cannot use a copied conclusion or missing observation', async () => {
+  for (const observation of ['S2', 'NONE']) {
+    const b = practice(),
+      s = seminar('tiny', {}, true)
+    await assert.rejects(
+      generate(
+        b,
+        b.concepts[0],
+        '',
+        async (task, input, shape) => {
+          if (shape.stakes) return improved
+          if (shape.challenge) return approval
+          if (shape.scene) return { ...example, scene: example.scene + ' ' + example.claim }
+          if (shape.verdict) return { observation, verdict: 'FALSE', reason: 'Same acceleration.' }
+          assert.fail('unsupported verdict reached feedback')
+        },
+        '',
+        s,
+      ),
+      /MISSING/,
+    )
+    assert.equal(s.patch.field, 'scene')
+    assert.equal(s.rounds.length, 1)
+  }
+})
+test('thin evidence with linked facts uses flexible framing and avoids copying earlier cases into planning', async () => {
+  const b = practice(),
+    s = seminar('tiny', {}, true)
+  const c = {
+    id: 0,
+    links: [1],
+    name: 'Electron charge',
+    rule: 'Electrons are negative.',
+    quote: 'Elementary particle with negative charge',
+  }
+  b.concepts = [c, { id: 1, name: 'Electron symbol', quote: 'β− in nuclear reactions', links: [] }]
+  b.states[0] = { lastCase: 'Bugs fires one unsplit electron at a rod.', seen: ['rod experiment'] }
+  await assert.rejects(
+    generate(
+      b,
+      c,
+      '',
+      async (task, input) => {
+        assert.match(input.focus, /relaxed/)
+        assert.deepEqual(input.avoid, ['rod experiment'])
+        assert.equal(input.targetQuote, c.quote)
+        throw new ProviderError('stop after brief')
+      },
+      '',
+      s,
+    ),
+    /stop after brief/,
+  )
 })
