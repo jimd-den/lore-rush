@@ -70,11 +70,38 @@ export function constellation(book, escape) {
       const fill = state ? 'var(--accent)' : 'var(--paper)'
       const name = escape(c.name)
       return `<a href="#concept-${c.id}" aria-label="${name}"><title>${name}</title>
-      <circle cx="${x}" cy="${y}" r="14" fill="${fill}" stroke="currentColor"/>
+      <circle cx="${x}" cy="${y}" r="23" fill="transparent"/><circle cx="${x}" cy="${y}" r="14" fill="${fill}" stroke="currentColor"/>
       ${state?.due <= Date.now() ? `<circle cx="${x}" cy="${y}" r="18" fill="none" stroke="var(--accent)"/>` : ''}
       <text x="${x}" y="${y + 4}" text-anchor="middle" font-family="monospace" font-size="11" fill="${state ? 'var(--paper)' : 'currentColor'}">${c.id + 1}</text></a>`
     })
     .join('')
   return `<svg viewBox="0 0 320 190" class="network" aria-label="Recent concepts"><ellipse cx="160" cy="95" rx="105" ry="65" stroke="currentColor" stroke-dasharray="1 5" fill="none"/><g stroke="currentColor" opacity=".55">${edges}</g>${labels}</svg>
-    <p>Recent concepts · filled when studied, ringed when due. Select a number to read its principle.</p>`
+    <p>Select a concept · filled means studied, ringed means due.</p>`
+}
+
+// Tilted cross sections around a deformed ring, with a fixed instrument scale.
+export function signal(seed) {
+  const series = (n, draw) => Array.from({ length: n }, (_, i) => draw(i, (2 * Math.PI * i) / n)).join('')
+  const tilt = -18 + 6 * Math.sin(seed)
+  return `<svg class="art signal" viewBox="-240 -114 480 228" aria-hidden="true" fill="none" stroke="currentColor">
+  <g opacity=".44" stroke-width=".7">
+  <path d="M-224 0H224 M0 -108V108" stroke-dasharray="2 5"/>
+  ${series(
+    2,
+    (
+      i,
+    ) => `<g transform="scale(${i ? -1 : 1} 1)"><path d="M176 -76h12v12 M176 76h12v-12 M205 -5v10m-5 -5h10"/>
+  ${series(11, (j) => `<path d="M155 ${(j - 5) * 7}h${j % 5 ? 3 : 9}"/>`)}</g>`,
+  )}
+  ${series(120, (i) => `<path transform="rotate(${i * 3})" d="M0 -106v${i % 10 ? 2 : 7}"/>`)}
+  </g>
+  <g transform="rotate(${tilt})">
+  <ellipse rx="160" ry="42" stroke-width=".7" opacity=".6"/>
+  <circle cx="160" r="4" fill="var(--sun)" stroke="none"/>
+  <g class="coil">${series(96, (i, a) => {
+    const r = 78 + 10 * Math.sin(3 * a + seed)
+    return `<ellipse transform="translate(${(r * Math.cos(a)).toFixed(2)} ${(r * 0.62 * Math.sin(a)).toFixed(2)}) rotate(${i * 3.75 + seed * 12})" rx="${30 + 6 * Math.cos(4 * a + seed)}" ry="40" stroke-width=".85" opacity="${0.52 + 0.38 * Math.cos(a)}"/>`
+  })}</g></g>
+  <path fill="var(--sun)" stroke="none" d="M0 -15Q1 0 12 0Q1 0 0 15Q-1 0 -12 0Q-1 0 0 -15"/>
+  </svg>`
 }

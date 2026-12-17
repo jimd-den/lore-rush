@@ -2,13 +2,13 @@
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lore Rush</title>
-  <link rel="stylesheet" href="style.css?v=20261216-3" />
+  <link rel="stylesheet" href="style.css?v=20261216-4" />
   <header>
-    <strong
+    <strong aria-label="Lore Rush"
       ><svg width="34" height="34" viewBox="-18 -18 36 36" fill="none" stroke="currentColor">
         <circle r="14" />
         <path d="M0 -18Q0 0 17 0Q0 0 0 18Q0 0 -17 0Q0 0 0 -18" fill="currentColor" /></svg
-      >Lore Rush</strong
+      ><span>Lore Rush</span></strong
     >
     <nav><button>Inquiry</button><button>Archive</button><button>Atlas</button></nav>
     <button id="settings" aria-label="Settings">
@@ -23,15 +23,18 @@
   </header>
   <main>
     <section id="inquiry">
-      <div id="scene" aria-live="polite"></div>
+      <div id="mode" hidden class="row"></div><div id="scene" aria-live="polite"></div>
       <div id="actions"></div>
       <div class="analysis" id="inquiryAnalysis"></div>
       <div role="status" id="status"></div>
       <footer><button id="progress" title="Open concept in Atlas"></button><button id="discuss" aria-haspopup="dialog">◇ Seminar</button><button id="skip">Skip ↗</button></footer>
     </section>
     <section hidden id="archive">
-      <small>Ⅱ &nbsp; / &nbsp; Sources &amp; worlds</small><h1>Archive</h1>
+      <small>02 &nbsp; / &nbsp; Sources &amp; worlds</small><h1>Archive</h1>
       <div class="analysis" id="archiveAnalysis"></div>
+      <details id="records"><summary>Inspect local data</summary>
+      <p>Includes saved answers and future cases. Cases and seminar logs reveal answers. Viewing them marks pending questions as assisted. Whole library does this across all sources. Exports may contain private study material.</p>
+      <select id="dataset" aria-label="Saved data"></select><pre id="raw" tabindex="0"></pre><button id="download">Export readable JSON ↓</button></details>
       <div id="sources"></div>
       <form id="add">
         <h2>Add a source</h2>
@@ -53,8 +56,9 @@
       </details>
     </section>
     <section hidden id="atlas">
-      <small>Ⅲ &nbsp; / &nbsp; Concept map</small><h1>Atlas</h1>
+      <small>03 &nbsp; / &nbsp; Concept map</small><h1>Atlas</h1>
       <div class="analysis" id="atlasAnalysis"></div>
+      <div class="filters"><input type="search" id="search" aria-label="Search concepts" placeholder="Search concepts" /><select id="filter" aria-label="Filter concepts"><option>All</option><option>Unexplored</option><option>Due</option><option>Missed</option></select></div>
       <div id="map"></div>
     </section>
   </main>
@@ -111,20 +115,20 @@
   </dialog>
   <script type="importmap">
       { "imports": {
-        "./js/art.js": "./js/art.js?v=20261216-3",
-        "./js/demo.js": "./js/demo.js?v=20261216-3",
-        "./js/compiler.js": "./js/compiler.js?v=20261216-3",
-        "./js/engine.js": "./js/engine.js?v=20261216-3",
-        "./js/learner.js": "./js/learner.js?v=20261216-3",
-        "./js/main.js": "./js/main.js?v=20261216-3",
-        "./js/report.js": "./js/report.js?v=20261216-3",
-        "./js/revisits.js": "./js/revisits.js?v=20261216-3",
-        "./js/starter.js": "./js/starter.js?v=20261216-3",
-        "./js/storage.js": "./js/storage.js?v=20261216-3",
-        "./js/styles.js": "./js/styles.js?v=20261216-3",
-        "./js/theme.js": "./js/theme.js?v=20261216-3",
-        "./js/ui.js": "./js/ui.js?v=20261216-3"
+        "./js/art.js": "./js/art.js?v=20261216-4",
+        "./js/demo.js": "./js/demo.js?v=20261216-4",
+        "./js/compiler.js": "./js/compiler.js?v=20261216-4",
+        "./js/engine.js": "./js/engine.js?v=20261216-4",
+        "./js/learner.js": "./js/learner.js?v=20261216-4",
+        "./js/main.js": "./js/main.js?v=20261216-4",
+        "./js/report.js": "./js/report.js?v=20261216-4",
+        "./js/revisits.js": "./js/revisits.js?v=20261216-4",
+        "./js/starter.js": "./js/starter.js?v=20261216-4",
+        "./js/storage.js": "./js/storage.js?v=20261216-4",
+        "./js/styles.js": "./js/styles.js?v=20261216-4",
+        "./js/theme.js": "./js/theme.js?v=20261216-4",
+        "./js/ui.js": "./js/ui.js?v=20261216-4"
       } }
     </script>
-    <script type="module" src="js/main.js?v=20261216-3"></script>
+    <script type="module" src="js/main.js?v=20261216-4"></script>
 </html>

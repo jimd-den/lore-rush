@@ -40,7 +40,7 @@ header {
   border-bottom: 1px solid var(--line);
 }
 strong {
-  font: bold 26px var(--serif);
+  font: 700 19px var(--mono);
   letter-spacing: -1.2px;
 }
 button,
@@ -545,7 +545,7 @@ summary {
 }
 
 /* Keep the editor usable even when two custom colors coincide. */
-#config {
+[data-contrast='low'] #config {
   --paper: #faf8f1;
   --ink: #24241e;
   --accent: #963c20;
@@ -555,7 +555,7 @@ summary {
   color: var(--ink);
   background: var(--paper);
 }
-dialog:has(#config) {
+[data-contrast='low'] dialog:has(#config) {
   background: #faf8f1;
 }
 #tokens {
@@ -698,4 +698,224 @@ dialog:has(#config) {
 .analysis button {
   color: var(--accent);
   margin-inline: 8px;
+}
+
+/* Shared controls and instrument markings */
+:root {
+  --touch: 48px;
+  --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+
+button,
+summary,
+nav button,
+footer button,
+#hint,
+header button,
+#tokens input,
+select,
+label:has([type='checkbox']) {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  touch-action: manipulation;
+}
+label:has([type='checkbox']) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+}
+input[type='checkbox'] {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+button:active {
+  opacity: 0.76;
+}
+
+nav,
+footer button,
+.practice,
+#mode button,
+#records button,
+#sources button {
+  font: 13px/1.4 var(--mono);
+}
+nav button {
+  padding-inline: 10px;
+}
+nav [aria-current='true'] {
+  color: var(--accent);
+}
+nav [aria-current='true']::before {
+  content: '› ';
+  font-weight: bold;
+}
+#settings {
+  display: grid;
+  place-items: center;
+}
+.signal {
+  color: var(--accent);
+}
+#scene :is(h1, h3, p) {
+  font-family: var(--face, var(--serif));
+}
+#scene h1 {
+  letter-spacing: -0.035em;
+  font-weight: 450;
+  font-size: calc(clamp(24px, 3.05vw, 40px) * var(--scale));
+}
+#scene .folio {
+  font-size: 11px;
+}
+#actions .choice {
+  min-height: calc(var(--touch) + 18px);
+  font: 500 21px system-ui;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#actions .choice:hover,
+[data-buttons='Solid'] #actions .choice,
+.solid {
+  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+#actions kbd {
+  font: 18px var(--mono);
+}
+#mode {
+  border-bottom: 1px solid var(--line);
+}
+#mode button,
+.practice {
+  flex: none;
+}
+#undo {
+  margin-right: 10px;
+}
+#map h3,
+#sources h3 {
+  font-size: 22px;
+  min-width: 0;
+}
+.practice {
+  color: var(--accent);
+  padding-inline: 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.practice:hover {
+  border-color: currentColor;
+}
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(108px, 31%);
+  gap: 8px;
+}
+.filters > * {
+  min-width: 0;
+}
+#raw {
+  white-space: pre-wrap;
+  max-height: 50svh;
+  overflow: auto;
+  font: 13px/1.65 var(--mono);
+  color: var(--muted);
+}
+dialog {
+  border-radius: var(--radius);
+}
+dialog::backdrop {
+  background: #03080999;
+  backdrop-filter: blur(6px);
+}
+dialog h2 {
+  margin: 10px 0;
+  font-size: 26px;
+}
+summary {
+  color: var(--ink);
+}
+summary::marker {
+  color: var(--accent);
+}
+#status:not(:empty) {
+  background: none;
+  color: var(--muted);
+  padding: 0;
+}
+#status button {
+  color: var(--accent);
+  padding-inline: 6px;
+}
+@media (max-width: 640px) {
+  header {
+    margin-inline: 3vw;
+  }
+  header strong span {
+    display: none;
+  }
+  header strong svg {
+    display: block;
+    width: 29px;
+  }
+  nav {
+    gap: 0;
+    font-size: 12px;
+  }
+  nav button {
+    padding-inline: 6px;
+  }
+  footer button {
+    font-size: 11px;
+    padding-inline: 1px;
+  }
+  #scene h1 {
+    font-size: calc(clamp(22px, 6.3vw, 32px) * var(--scale));
+  }
+  #actions .choice {
+    min-height: calc(var(--touch) + 14px);
+  }
+  #actions {
+    margin-bottom: 16px;
+  }
+  #scene .folio {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    gap: 7px;
+  }
+  footer {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #tokens {
+    gap: 6px;
+  }
+  #tokens select {
+    padding-inline: 2px;
+  }
+  #actions .solid {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion='Subtle'] .coil {
+    animation: drift 10s ease-in-out infinite alternate;
+  }
+  [data-motion='Subtle'] .verdict {
+    animation: resolve 0.32s ease-out;
+  }
+  @keyframes drift {
+    to {
+      transform: rotate(9deg);
+    }
+  }
+  @keyframes resolve {
+    from {
+      opacity: 0.35;
+      transform: translateY(6px);
+    }
+  }
 }

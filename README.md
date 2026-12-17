@@ -327,18 +327,35 @@ guarantee reasoning quality. The writer and verifier can share errors,
 and repeated refusals can leave an uncached source without a question.
 These trials measure neither learner retention nor cost per retained concept.
 
+## Focus and recovery
+
+Search Atlas by concept, rule, misconception or passage. Filter for missed,
+due or unexplored concepts. **Generate** requests one verified case about the
+selected concept using the configured model. Normal revision and retry costs
+apply. With generation off, **Practice** uses available cases. Exit focus
+to return to the suspended question. Focus survives a reload.
+
+Undo skip recovers the last skipped question until you answer or switch
+modes. Undo answer restores the previous concept state, visit count and
+difficulty. After seeing feedback, a retry is assisted. Undo does not reverse
+API charges. Archive → Inspect local data shows local records and exports
+readable JSON. The endpoint setting and API key are excluded. Exports can
+contain private source text and model replies. They are for inspection,
+with no automatic library import.
+
 ## Appearance
 
-Open **Settings → Appearance & themes**. Start with Ivory, Midnight, Ink,
-Moss or Amethyst. Edit paper, text, accent and sun colors independently.
+Open **Settings → Appearance & themes**. New libraries start with Mainframe. Existing libraries retain their palette. Edit paper, text, accent and sun colors independently.
 A contrast warning appears below the controls when text or accent against
-paper falls below 4.5 to 1. The editor keeps its own neutral colors.
+paper falls below 4.5 to 1. The editor switches to neutral colors if text becomes hard to read.
 Adjust typography, reading width, spacing, alignment, artwork, motion,
 answer controls and progress marks. System reduced motion takes precedence.
-Large type and wider spacing can make longer questions scroll.
+Shuffle picks a local font per question. Feedback can be direct, varied or
+quiet. Touch targets range from 44 to 60 CSS pixels. Large type and wider
+spacing can make longer questions scroll.
 
 **Save settings** persists the draft locally. Cancel or Escape restores
-the saved theme. Reset previews the original Ivory defaults. Export saves
+the saved theme. Reset previews Mainframe. Export saves
 the current draft as a versioned JSON file containing only design tokens.
 Import validates the file and previews it before saving. Fonts use local
 fallbacks and may vary across devices.

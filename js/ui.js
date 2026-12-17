@@ -2,7 +2,7 @@ import { prepare, progress, analyzeNext } from './compiler.js'
 import { bindTheme } from './theme.js'
 import { styles, matchesStyle, bindStyles } from './styles.js'
 import { book } from './storage.js'
-import { record, mark, choose, mastery, counts } from './learner.js'
+import { checkpoint, undoAnswer, record, mark, choose, mastery, counts } from './learner.js'
 import {
   deferCase,
   ProviderError,
@@ -14,11 +14,16 @@ import {
   note,
   snapshot,
 } from './engine.js'
-import { engraving, constellation } from './art.js'
+import { signal, engraving, constellation } from './art.js'
 import { report } from './report.js'
 
 const $ = (id) => document.getElementById(id)
-const escape = (text) => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const escape = (text) =>
+  String(text)
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
 const fields = [
   'Name',
   'Characters',
@@ -56,10 +61,16 @@ export function mount({ data, save }) {
         ? localStorage.getItem('lorerush:key')
         : ''
   const ready = () => cfg.enabled && cfg.model && (cfg.url !== openRouter || key())
+  const art = (seed) => (document.documentElement.dataset.art === 'Signal' ? signal(seed) : engraving(seed))
   const pool = () => {
     const world = compose(data.worlds)
     const style = styles(cfg)
-    return b.pool.filter(
+    const cases = b.focus
+      ? b.pool
+          .slice(ready() ? b.focus.start : 0)
+          .filter((q) => q.id === b.focus.id && q.q !== b.suspended?.current.q)
+      : b.pool
+    return cases.filter(
       (q) => q.world === undefined || (q.world === world && (!ready() || matchesStyle(q, style))),
     )
   }
@@ -207,6 +218,10 @@ export function mount({ data, save }) {
     }
   }
   function go(i) {
+    if (i !== 1) {
+      $('records').open = false
+      $('dataset').selectedIndex = 0
+    }
     page = i
     prepare(b)
     render()
@@ -394,6 +409,8 @@ export function mount({ data, save }) {
 
   async function prefetch(budget = 3, resume) {
     if (!b.concepts.length || busy || failure || !ready() || page) return
+    if (b.focus && b.current) return
+    if (b.focus) budget = 1
     const world = compose(data.worlds)
     // Bound spending even if the model reuses context labels or questions are skipped.
     const fresh = pool().filter(
@@ -412,6 +429,10 @@ export function mount({ data, save }) {
     const version = epoch,
       current = b
     const session = resume?.session ?? seminar(cfg.model, styles(cfg))
+    if (b.focus && !resume) {
+      session.concept = b.concepts[b.focus.id]
+      session.repairFor = b.states[b.focus.id]?.last
+    }
     let accepted,
       waitingForConcept = false,
       deferred = false
@@ -494,21 +515,49 @@ export function mount({ data, save }) {
     showStatus()
     if (retry && !session.recovered && budget > 1 && (deferred || fresh.length < 2)) prefetch(budget - 1)
   }
+  function switchMode(id) {
+    epoch++
+    failure = ''
+    pausedJob = undefined
+    delete b.skipped
+    if (id != null) {
+      if (!b.focus && b.current && b.response == null)
+        b.suspended = { current: b.current, hint: b.hint, draft: b.draft, peeked: b.peeked }
+      b.focus = { id, start: b.pool.length }
+    } else delete b.focus
+    clearCase()
+    if (!b.focus && b.suspended) {
+      Object.assign(b, b.suspended)
+      delete b.suspended
+    }
+    go(0)
+  }
   function advance() {
+    if (b.focus) return switchMode()
+    if (b.response == null && b.current) b.skipped = { current: b.current, hint: b.hint }
+    else delete b.skipped
     // A paused generation must not latch forever: moving on retries it.
     failure = ''
     showStatus()
+    clearCase()
+    go(0)
+  }
+  function clearCase() {
+    delete b.undo
     b.current = null
     b.response = null
     b.hint = false
     b.draft = ''
     b.reflected = false
     b.peeked = false
-    go(0)
   }
   function answer(given) {
     if (!b.current || b.response != null) return
-    visit().count++
+    delete b.skipped
+    const session = visit()
+    checkpoint(b, session)
+    session.count++
+    b.phrase = Math.floor(Math.random() * 3)
     record(b, b.current, given, b.hint || !!b.current.seminar?.previewed, Date.now(), cfg.target)
     if (b.current.seminar) b.current.seminar.previewed = false
     b.response = given
@@ -526,19 +575,36 @@ export function mount({ data, save }) {
       if (b.current) b.recent = [b.current.q, ...b.recent].slice(0, 24)
     }
     const q = b.current
-    $('skip').hidden = !q || b.response != null
+    const feedback = theme.question(q)
+    const mode = $('mode')
+    mode.hidden = !b.focus && !b.skipped
+    mode.replaceChildren()
+    if (!mode.hidden) {
+      mode.innerHTML = '<small></small><button></button>'
+      mode.firstChild.textContent = b.focus ? 'Focus / ' + b.concepts[b.focus.id].name : 'Skipped inquiry'
+      mode.lastChild.textContent = b.focus ? 'Exit focus ×' : 'Undo skip'
+      mode.lastChild.onclick = () => {
+        if (b.focus) return switchMode()
+        Object.assign(b, b.skipped)
+        delete b.skipped
+        go(0)
+      }
+    }
+    $('skip').hidden = !!b.focus || !q || b.response != null
     $('skip').onclick = advance
     $('progress').textContent = b.title
     if (!q) {
       $('progress').onclick = () => go(2)
       $('progress').title = 'Open Atlas'
       scene.innerHTML =
-        engraving(0) +
+        art(0) +
         '<h2>' +
         escape(b.title) +
         '</h2><p>' +
         (!ready()
-          ? 'Connect a model in Settings to generate inquiries from this source.'
+          ? b.focus
+            ? 'No different case available. Enable generation for a fresh scenario.'
+            : 'Connect a model in Settings to generate inquiries from this source.'
           : !b.concepts.length
             ? b.analysis?.error || b.analysis?.paused
               ? 'Source analysis paused.'
@@ -573,6 +639,7 @@ export function mount({ data, save }) {
       escape(c.name)
     $('progress').title = 'Open ' + c.name + ' in Atlas'
     $('progress').onclick = () => {
+      resetFilters()
       go(2)
       revealConcept($('concept-' + c.id))
     }
@@ -587,12 +654,14 @@ export function mount({ data, save }) {
       '</small>'
     if (b.response == null) {
       scene.innerHTML =
-        engraving(b.events.length) +
+        art(b.events.length) +
         label +
         '<h1>' +
         escape(q.q) +
         '</h1>' +
-        (b.hint ? '<p>' + escape(q.hint) + '</p>' : '<button id="hint">◇ &nbsp; Reveal hint</button>')
+        (b.hint
+          ? (b.peeked ? '<small>Assisted retry</small>' : '') + '<p>' + escape(q.hint) + '</p>'
+          : '<button id="hint">◇ &nbsp; Reveal hint</button>')
       if ($('hint'))
         $('hint').onclick = () => {
           b.hint = true
@@ -609,8 +678,13 @@ export function mount({ data, save }) {
         '<h3>' +
         escape(q.q) +
         '</h3><div class="verdict"><h1 class="accent">' +
-        (b.response === q.a ? 'Correct' : 'Reconsider') +
-        ' · ' +
+        (feedback === 'Quiet'
+          ? ''
+          : (b.response === q.a
+              ? ['Correct', 'Confirmed', 'That follows']
+              : ['Reconsider', 'Check the premise', 'Look again'])[
+              feedback === 'Varied' ? b.phrase || 0 : 0
+            ] + ' · ') +
         (q.a ? 'True' : 'False') +
         '</h1></div>' +
         (recall
@@ -654,11 +728,65 @@ export function mount({ data, save }) {
           update()
         }
       }
-      actions.innerHTML = '<button class="solid" id="next">Next inquiry &nbsp; ↑</button>'
+      actions.innerHTML =
+        (b.undo ? '<button id="undo" title="Retry as assisted">Undo answer</button> ' : '') +
+        '<button class="solid" id="next">' +
+        (b.focus ? 'Resume stream' : 'Next inquiry') +
+        ' &nbsp; ↑</button>'
+      if ($('undo'))
+        $('undo').onclick = () => {
+          if (undoAnswer(b, data.visits)) {
+            epoch++
+            pausedJob = undefined
+            failure = ''
+            go(0)
+          }
+        }
       $('next').onclick = advance
     }
   }
+  function inspectData() {
+    const { url, key: secret, ...settings } = cfg
+    const views = {
+      Concepts: b.concepts,
+      'Learning state': b.states,
+      Attempts: b.events,
+      Cases: b.pool,
+      Analysis: b.analysis ?? {},
+      'Latest seminar': b.latest ?? {},
+      Visits: data.visits,
+      Metrics: m,
+      Worlds: data.worlds,
+      Preferences: { settings, theme: data.theme },
+      'Whole library': { ...data, settings },
+    }
+    const selector = $('dataset')
+    if (!selector.length) for (const label of Object.keys(views)) selector.add(new Option(label, label))
+    if (['Cases', 'Whole library', 'Latest seminar'].includes(selector.value)) {
+      for (const item of selector.value === 'Whole library' ? data.books : [b]) {
+        if (item.current && item.response == null) item.hint = true
+        if (item.suspended) item.suspended.hint = true
+        if (item.skipped) item.skipped.hint = true
+      }
+      save()
+    }
+    $('raw').textContent = JSON.stringify(views[selector.value], null, 2)
+  }
+  $('dataset').onchange = inspectData
+  $('records').ontoggle = () => {
+    if ($('records').open) inspectData()
+    else $('raw').textContent = ''
+  }
+  $('download').onclick = () => {
+    inspectData()
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([$('raw').textContent], { type: 'application/json' }))
+    link.download = 'lore-rush-' + $('dataset').value + '.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
   function archive() {
+    if ($('records').open) inspectData()
     $('sources').innerHTML = data.books
       .map(
         (item, i) => `<article><div class="row"><h3>${escape(item.title)}</h3>
@@ -697,6 +825,7 @@ export function mount({ data, save }) {
     pausedJob = undefined
     failure = ''
     stopAnalysis()
+    resetFilters()
     data.active = i
     b = data.books[i]
     go(0)
@@ -732,6 +861,16 @@ export function mount({ data, save }) {
   }
   const quantity = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's')
   function atlas() {
+    const term = $('search').value.trim().toLowerCase()
+    const filter = $('filter').value
+    const visible = b.concepts.filter((c) => {
+      const state = b.states[c.id]
+      return (
+        [c.name, c.rule, c.quote, c.trap].join(' ').toLowerCase().includes(term) &&
+        (filter === 'All' ||
+          (filter === 'Due' ? state?.due <= Date.now() : filter === 'Missed' ? state?.misses : !state))
+      )
+    })
     const open = [...$('map').querySelectorAll('article details[open]')].map((d) => d.closest('article').id)
     const { attempts, explored, revisits } = counts(b)
     const due = Object.values(b.states).filter((s) => s.due <= Date.now()).length
@@ -740,26 +879,38 @@ export function mount({ data, save }) {
       escape(b.title) +
       '</small>' +
       `<p>${explored} of ${quantity(b.concepts.length, 'concept')} explored · ${quantity(revisits, 'revisit')} · ${due} due for review</p>` +
-      constellation(b, escape) +
-      b.concepts
+      (term || filter !== 'All'
+        ? '<small>' + visible.length + ' found' + '</small>'
+        : constellation(b, escape)) +
+      visible
         .map((c) => {
           const s = b.states[c.id]
           const n = attempts.get(c.id) || 0
-          return `<article id="concept-${c.id}"><h3>${c.id + 1} · ${escape(c.name)}</h3>
+          return `<article id="concept-${c.id}"><div class="row"><h3>${c.id + 1} · ${escape(c.name)}</h3><button class="practice" data-practice="${c.id}">${ready() ? 'Generate' : 'Practice'} ↗</button></div>
         <div class="evidence" role="meter" aria-label="Learning evidence" aria-valuenow="${Math.round(mastery(s) * 100)}"><span style="width:${mastery(s) * 100}%"></span></div>
         <p>${s ? `${quantity(n, 'attempt')} · ${quantity(n - 1, 'revisit')} · ${quantity(s.seen.length, 'scenario')} · ${s.contexts.length} solved unaided · ${s.recalled ? 'explained' : 'retrieval pending'} · ${s.retained ? 'retained' : 'retention pending'} · ${s.due <= Date.now() ? 'Due now' : 'Review ' + new Date(s.due).toLocaleString()}` : 'Unexplored'}</p>
         ${s?.misses && c.trap ? '<p class="accent">Revisit this assumption — ' + escape(c.trap) + '</p>' : ''}
         ${c.links.map((i) => `<a href="#concept-${i}">${c.prerequisites?.includes(i) ? 'Requires' : '↔'} ${escape(b.concepts[i].name)}</a>`).join(' &nbsp; ')}
-        <details><summary>Principle & evidence</summary>${escape(c.rule)}<p>${escape(c.conditions === '-' ? '' : c.conditions || '')}</p><blockquote>${escape(c.quote)}</blockquote></details></article>`
+        <details><summary>Principle & evidence</summary>${escape(c.rule)}${c.trap ? '<p>Misconception · ' + escape(c.trap) + '</p>' : ''}<p>${escape(c.conditions === '-' ? '' : c.conditions || '')}</p><blockquote>${escape(c.quote)}</blockquote></details></article>`
         })
         .join('') +
       report(data)
     for (const id of open) if ($(id)) $(id).querySelector('details').open = true
   }
+  $('search').oninput = atlas
+  $('filter').onchange = atlas
+  function resetFilters() {
+    $('search').value = ''
+    $('filter').selectedIndex = 0
+  }
   $('map').onclick = (e) => {
+    const btn = e.target.closest('[data-practice]')
+    if (btn) return switchMode(+btn.dataset.practice)
     const node = e.target.closest('a')
     if (!node) return
     e.preventDefault()
+    resetFilters()
+    atlas()
     revealConcept($(node.getAttribute('href').slice(1)))
   }
   function revealConcept(article) {

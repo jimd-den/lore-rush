@@ -1,5 +1,8 @@
 // Only these values can cross the theme file boundary.
 const palettes = {
+  Mainframe: ['#0a1011', '#edf6f2', '#70ffcf', '#ffb668'],
+  Plasma: ['#140e20', '#fff5ff', '#e6a5ff', '#ff815c'],
+  Amber: ['#16120c', '#fff1d9', '#ffbf57', '#fff7ab'],
   Ivory: ['#f8f5ec', '#24241e', '#a34022', '#db6038'],
   Midnight: ['#141b23', '#f2e8d4', '#ffae81', '#e78054'],
   Ink: ['#ffffff', '#151515', '#464646', '#999999'],
@@ -18,11 +21,13 @@ const schema = {
   ink: ['Text'],
   accent: ['Accent'],
   sun: ['Sun'],
-  type: ['Typeface', Object.keys(fonts)],
-  art: ['Illustration', ['Landscape', 'Orrery', 'Hidden']],
+  type: ['Typeface', [...Object.keys(fonts), 'Shuffle']],
+  art: ['Illustration', ['Landscape', 'Orrery', 'Signal', 'Hidden']],
   align: ['Text alignment', ['Center', 'Left']],
   buttons: ['Answer buttons', ['Outline', 'Solid', 'Minimal']],
   motion: ['Motion', ['Subtle', 'Still']],
+  feedback: ['Feedback', ['Direct', 'Varied', 'Quiet']],
+  touch: ['Touch target', 44, 60, 48],
   markers: ['Progress marks', ['Bars', 'Dots', 'Hidden']],
   scale: ['Question size', 75, 145, 100],
   width: ['Reading width', 480, 960, 760],
@@ -33,15 +38,18 @@ const schema = {
 }
 export function defaults(palette) {
   const values = palettes[palette] ?? palettes.Ivory
-  return Object.fromEntries(
+  const tokens = Object.fromEntries(
     Object.entries(schema).map(([k, [, options, , initial]], i) => [k, initial ?? options?.[0] ?? values[i]]),
   )
+  if (palette === 'Mainframe')
+    Object.assign(tokens, { type: 'Modern', art: 'Signal', radius: 3, feedback: 'Varied' })
+  return tokens
 }
 export function parseTheme(file) {
   if (file?.version !== 1) throw Error('Expected a Lore Rush theme, version 1.')
   const result = {}
   for (const [key, [label, options, max]] of Object.entries(schema)) {
-    const v = file.tokens?.[key]
+    const v = file.tokens?.[key] ?? (['touch', 'feedback'].includes(key) ? defaults('Ivory')[key] : undefined)
     const ok =
       options === undefined
         ? typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
@@ -73,12 +81,14 @@ export function bindTheme(data, palette) {
       el('sample').style.setProperty('--' + key, t[key])
     }
     for (const key of ['size', 'scale', 'leading', 'space']) root.style.setProperty('--' + key, t[key] / 100)
-    for (const key of ['width', 'radius']) root.style.setProperty('--' + key, t[key] + 'px')
+    for (const key of ['width', 'radius', 'touch']) root.style.setProperty('--' + key, t[key] + 'px')
     for (const key of ['motion', 'buttons', 'art', 'markers', 'align']) root.dataset[key] = t[key]
-    root.style.setProperty('--serif', fonts[t.type])
+    root.style.setProperty('--serif', fonts[t.type] ?? fonts.Modern)
+    const brightness = [t.paper, t.ink].map((v) => luminance(v) + 0.05)
+    root.dataset.contrast = Math.max(...brightness) / Math.min(...brightness) < 4.5 ? 'low' : 'normal'
     root.style.colorScheme = luminance(t.paper) < 0.2 ? 'dark' : 'light'
   }
-  const stored = () => data.theme ?? defaults(data.settings.palette)
+  const stored = () => ({ ...defaults(data.settings.palette), ...data.theme })
   const revert = () => apply(stored())
   revert()
   for (const name of [...Object.keys(palettes), 'Custom']) palette.add(new Option(name, name))
@@ -98,7 +108,8 @@ export function bindTheme(data, palette) {
     for (const [key, input] of Object.entries(controls)) {
       input.value = draft[key]
       if (input.type === 'range')
-        input.previousSibling.textContent = draft[key] + (['radius', 'width'].includes(key) ? 'px' : '%')
+        input.previousSibling.textContent =
+          draft[key] + (['radius', 'width', 'touch'].includes(key) ? 'px' : '%')
     }
     preview()
   }
@@ -126,8 +137,8 @@ export function bindTheme(data, palette) {
     display(draft)
   }
   el('restore').onclick = () => {
-    palette.value = 'Ivory'
-    display(defaults('Ivory'))
+    palette.value = 'Mainframe'
+    display(defaults('Mainframe'))
   }
   el('exportTheme').onclick = () => {
     const a = document.createElement('a')
@@ -155,6 +166,16 @@ export function bindTheme(data, palette) {
     }
   }
   return {
+    question(q) {
+      const t = stored()
+      if (t.type === 'Shuffle' && q)
+        q.face ??= Object.keys(fonts)[Math.floor(Math.random() * Object.keys(fonts).length)]
+      el('scene').style.setProperty(
+        '--face',
+        t.type === 'Shuffle' ? (fonts[q?.face] ?? fonts.Modern) : 'var(--serif)',
+      )
+      return t.feedback
+    },
     open: () => display(stored()),
     revert,
     commit: () => {

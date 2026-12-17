@@ -1,7 +1,7 @@
 import { prepare, passages, analyzeNext, progress } from './js/compiler.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { counts, day, record, choose, mastery, mark } from './js/learner.js'
+import { checkpoint, undoAnswer, counts, day, record, choose, mastery, mark } from './js/learner.js'
 import { book, initial } from './js/storage.js'
 import { lunar } from './js/starter.js'
 import {
@@ -939,4 +939,31 @@ test('a copied misconception is removed and a retry can repair that field in pla
   assert.equal(b.concepts[0], c)
   assert.match(c.trap, /Solids take/)
   assert.equal(progress(b).failed, 0)
+})
+
+test('undo restores learning and scheduling state once and flags retries as assisted', () => {
+  const b = initial({ getItem: () => null }).books[0]
+  const v = { start: 3, count: 1 }
+  const q = (b.current = b.pool[0])
+  record(b, q, q.a, false, 100)
+  const before = structuredClone(b.states)
+  const level = b.level
+  checkpoint(b, v)
+  v.count++
+  record(b, q, !q.a, false, 200)
+  b.response = !q.a
+  assert.equal(undoAnswer(b, [v]), true)
+  assert.deepEqual(b.states, before)
+  assert.equal(v.count, 1)
+  assert.equal(b.events.length, 1)
+  assert.equal(b.level, level)
+  assert.equal(b.hint, true)
+  assert.equal(undoAnswer(b, [v]), false)
+})
+test('previous themes receive safe touch and feedback defaults', () => {
+  const { touch, feedback, ...tokens } = defaults('Ivory')
+  assert.deepEqual(parseTheme({ version: 1, tokens }), defaults('Ivory'))
+  const custom = { ...defaults('Mainframe'), type: 'Shuffle', touch: 60 }
+  assert.deepEqual(parseTheme({ version: 1, tokens: custom }), custom)
+  assert.throws(() => parseTheme({ version: 1, tokens: { ...custom, touch: 10 } }))
 })

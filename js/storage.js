@@ -29,7 +29,7 @@ export function initial(legacy) {
       enabled: false,
       schema: false,
       vibrate: false,
-      palette: 'Ivory',
+      palette: 'Mainframe',
       model: legacy.getItem('lorerush:model') || 'qwen/qwen3-14b',
       url: 'https://openrouter.ai/api/v1/chat/completions',
       temperature: 0.65,

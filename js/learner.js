@@ -92,3 +92,33 @@ export function choose(book, pool, now = Date.now()) {
   }
   return pool.slice().sort((a, b) => score(b) - score(a))[0]
 }
+
+// Only the most recent answer can be reversed. Feedback has disclosed the answer.
+export function checkpoint(book, visit) {
+  const id = book.current.id
+  const { level, nextPrompt, promptGap } = book
+  book.undo = {
+    id,
+    visit: visit.start,
+    index: book.events.length,
+    state: structuredClone(book.states[id]),
+    level,
+    nextPrompt,
+    promptGap,
+  }
+}
+
+export function undoAnswer(book, visits) {
+  const u = book.undo
+  if (!u || book.response == null || book.current?.id !== u.id || u.index !== book.events.length - 1)
+    return false
+  const visit = visits.find((v) => v.start === u.visit)
+  if (visit) visit.count = Math.max(0, visit.count - 1)
+  if (u.state) book.states[u.id] = u.state
+  else delete book.states[u.id]
+  for (const k of ['level', 'nextPrompt', 'promptGap']) book[k] = u[k]
+  book.events.pop()
+  Object.assign(book, { hint: true, response: null, reflected: false, peeked: true, draft: '' })
+  delete book.undo
+  return true
+}
