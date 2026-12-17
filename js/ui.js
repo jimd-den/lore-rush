@@ -1,3 +1,5 @@
+import { buildLore, loreFields } from './lore.js'
+import { bindFree } from './free.js'
 import { prepare, progress, analyzeNext } from './compiler.js'
 import { bindTheme } from './theme.js'
 import { styles, matchesStyle, bindStyles } from './styles.js'
@@ -7,6 +9,7 @@ import {
   deferCase,
   ProviderError,
   compose,
+  refersToReading,
   provider,
   openRouter,
   fill,
@@ -25,17 +28,6 @@ const escape = (text) =>
     .replaceAll('"', '&quot;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-const fields = [
-  'Name',
-  'Characters',
-  'Locations',
-  'Institutions',
-  'Assumptions',
-  'Tone',
-  'Conflicts',
-  'Vocabulary',
-  'Aesthetic',
-]
 const nav = [...document.querySelectorAll('nav button')]
 const pages = ['inquiry', 'archive', 'atlas']
 
@@ -52,6 +44,14 @@ export function mount({ data, save }) {
   const m = data.metrics,
     cfg = data.settings,
     form = $('config').elements
+  const syncFree = bindFree(form)
+  let inquiryController = new AbortController()
+  function invalidate() {
+    epoch += 1
+    inquiryController.abort()
+    inquiryController = new AbortController()
+    $('inquiryLimit').textContent = ''
+  }
   const theme = bindTheme(data, form.palette)
   const refreshStyles = bindStyles($('styleFields'))
   const key = () =>
@@ -71,7 +71,9 @@ export function mount({ data, save }) {
           .filter((q) => q.id === b.focus.id && q.q !== b.suspended?.current.q)
       : b.pool
     return cases.filter(
-      (q) => q.world === undefined || (q.world === world && (!ready() || matchesStyle(q, style))),
+      (q) =>
+        !refersToReading(q.q) &&
+        (q.world === undefined || (q.world === world && (!ready() || matchesStyle(q, style)))),
     )
   }
   const visit = () => {
@@ -160,6 +162,7 @@ export function mount({ data, save }) {
     }
   }
   function stopAnalysis() {
+    $('analysisLimit').textContent = ''
     analysisJob?.abort()
     analysisJob = undefined
   }
@@ -178,9 +181,12 @@ export function mount({ data, save }) {
       return
     const job = (analysisJob = new AbortController())
     const active = () => analysisJob === job && b === current
-    const send = (url, options) =>
-      fetch(url, { ...options, signal: AbortSignal.any([job.signal, options.signal]) })
-    const ask = provider(cfg, key(), m, send)
+    const ask = provider(cfg, key(), m, fetch, undefined, {
+      signal: job.signal,
+      notice: (text) => {
+        if (active()) $('analysisLimit').textContent = text ? 'Analysis · ' + text : ''
+      },
+    })
     try {
       while (active()) {
         const first = !current.concepts.length
@@ -320,6 +326,11 @@ export function mount({ data, save }) {
             time +
             ' · Temperature ' +
             call.heat +
+            (call.model
+              ? ' · ' +
+                escape(call.model) +
+                (call.servedBy && call.servedBy !== call.model ? ' → ' + escape(call.servedBy) : '')
+              : '') +
             (call.thinking == null
               ? ''
               : ' · Thinking requested ' +
@@ -436,6 +447,7 @@ export function mount({ data, save }) {
     const version = epoch,
       current = b
     const session = resume?.session ?? seminar(cfg.model, styles(cfg))
+    session.setting ??= compose(data.worlds, b.serial)
     if (b.focus && !resume) {
       session.concept = b.concepts[b.focus.id]
       session.repairFor = b.states[b.focus.id]?.last
@@ -458,7 +470,12 @@ export function mount({ data, save }) {
       showStatus()
 
       try {
-        const ask = provider(cfg, key(), m, fetch, session)
+        const ask = provider(cfg, key(), m, fetch, session, {
+          signal: inquiryController.signal,
+          notice: (text) => {
+            if (version === epoch) $('inquiryLimit').textContent = text ? 'Inquiry · ' + text : ''
+          },
+        })
         const q = await fill(
           current,
           world,
@@ -523,7 +540,7 @@ export function mount({ data, save }) {
     if (retry && !session.recovered && budget > 1 && (deferred || fresh.length < 2)) prefetch(budget - 1)
   }
   function switchMode(id) {
-    epoch++
+    invalidate()
     failure = ''
     pausedJob = undefined
     delete b.skipped
@@ -576,6 +593,7 @@ export function mount({ data, save }) {
   function inquiry() {
     const scene = $('scene'),
       actions = $('actions')
+    if (b.response == null && b.current && refersToReading(b.current.q)) clearCase()
     if (!b.current) {
       const available = pool()
       if (available.length > 1 || available[0]?.q !== b.recent[0]) b.current = choose(b, available)
@@ -751,7 +769,7 @@ export function mount({ data, save }) {
       if ($('undo'))
         $('undo').onclick = () => {
           if (undoAnswer(b, data.visits)) {
-            epoch++
+            invalidate()
             pausedJob = undefined
             failure = ''
             go(0)
@@ -815,11 +833,10 @@ export function mount({ data, save }) {
     $('worlds').innerHTML = data.worlds
       .map(
         (w) => `<label><input type="checkbox" ${w.active ? 'checked' : ''}> ${escape(w.name)}</label>
-      <details><summary>World notes</summary>${escape(
-        Object.values(w)
-          .filter((x) => typeof x === 'string')
-          .join(' · '),
-      )}</details>`,
+      <details><summary>World notes</summary>${Object.entries(w)
+        .filter(([, v]) => typeof v === 'string' && v)
+        .map(([key, value]) => '<small>' + escape(key) + '</small><p>' + escape(value) + '</p>')
+        .join('')}</details>`,
       )
       .join('')
     $('worlds')
@@ -829,14 +846,14 @@ export function mount({ data, save }) {
           (el.onchange = () => {
             failure = ''
             data.worlds[i].active = el.checked
-            epoch++
+            invalidate()
             pausedJob = undefined
             save()
           }),
       )
   }
   function select(i) {
-    epoch++
+    invalidate()
     pausedJob = undefined
     failure = ''
     stopAnalysis()
@@ -861,17 +878,110 @@ export function mount({ data, save }) {
     add.reset()
     select(data.books.length - 1)
   }
-  $('world').innerHTML =
-    fields
-      .map((name, i) => `<label>${name}<input name="${name.toLowerCase()}" ${i ? '' : 'required'}></label>`)
-      .join('') + '<button class="solid">Save & activate</button>'
-  $('world').onsubmit = (e) => {
+  const editor = $('world')
+  const fieldLabel = (k) => (k === 'text' ? 'Raw lore or premise' : k[0].toUpperCase() + k.slice(1))
+  editor.innerHTML =
+    loreFields
+      .map(
+        (k) =>
+          '<label>' +
+          fieldLabel(k) +
+          (k === 'name'
+            ? '<input name="name" required>'
+            : '<textarea rows="2" name="' + k + '"></textarea>') +
+          '</label>',
+      )
+      .join('') +
+    '<label>Import lore file<input type="file" accept=".txt,.md"></label><button class="solid">Save & activate</button>'
+  const draft = () => Object.fromEntries(new FormData(editor))
+  const persist = () => {
+    data.loreDraft = draft()
+    save()
+  }
+  function showDraft(values) {
+    for (const k of loreFields) editor.elements[k].value = values[k] || ''
+    $('loreEditor').open = true
+  }
+  if (data.loreDraft) showDraft(data.loreDraft)
+  editor.oninput = persist
+  let loreJob, previousDraft
+  const loreStatus = $('loreStatus')
+  $('undoLore').onclick = () => {
+    showDraft(previousDraft)
+    persist()
+    $('undoLore').hidden = true
+    loreStatus.textContent = 'Previous draft restored.'
+  }
+  function replaceDraft(values) {
+    previousDraft = draft()
+    $('undoLore').hidden = false
+    showDraft(values)
+    persist()
+  }
+  $('seedForm').onsubmit = async (e) => {
     e.preventDefault()
+    if (loreJob) {
+      loreJob.abort()
+      return
+    }
+    if (!ready()) {
+      loreStatus.textContent = 'Enable generation and configure a model, then try again.'
+      $('settings').click()
+      $('advanced').open = true
+      return
+    }
+    const job = (loreJob = new AbortController())
+    const before = JSON.stringify(draft())
+    $('build').textContent = 'Cancel'
+    $('seed').readOnly = true
+    loreStatus.textContent = 'Building lorebook…'
+    try {
+      const ask = provider(cfg, key(), m, fetch, undefined, {
+        signal: job.signal,
+        notice: (t) => {
+          loreStatus.textContent = t || 'Building lorebook…'
+        },
+      })
+      const result = await buildLore($('seed').value, ask)
+      job.signal.throwIfAborted()
+      if (before !== JSON.stringify(draft()))
+        throw Error('Draft changed while building. Your edits are safe. Try again.')
+      replaceDraft(result)
+      loreStatus.textContent = 'Draft ready. Check the details below, then save to activate.'
+    } catch (error) {
+      loreStatus.textContent = job.signal.aborted ? 'Cancelled. Your draft is unchanged.' : error.message
+    } finally {
+      $('seed').readOnly = false
+      $('build').textContent = 'Build lorebook ↗'
+      loreJob = undefined
+      save()
+    }
+  }
+  editor.querySelector('[type=file]').onchange = async (e) => {
+    const file = e.target.files[0]
+    if (!file) return
+    try {
+      const text = await file.text()
+      replaceDraft({ ...draft(), text, name: editor.elements.name.value || file.name })
+      loreStatus.textContent = 'File loaded. Review and save to activate.'
+    } catch {
+      loreStatus.textContent = 'Could not read the file. Try pasting the text.'
+    }
+    e.target.value = ''
+  }
+  editor.onsubmit = (e) => {
+    e.preventDefault()
+    loreJob?.abort()
     failure = ''
-    data.worlds.push({ ...Object.fromEntries(new FormData(e.target)), active: true })
-    epoch++
+    data.worlds.push({ ...draft(), active: true })
+    invalidate()
     pausedJob = undefined
-    e.target.reset()
+    editor.reset()
+    delete data.loreDraft
+    $('loreEditor').open = false
+    $('undoLore').hidden = true
+    $('seed').value = ''
+    loreStatus.textContent = 'World saved and active for new cases.'
     render()
   }
   const quantity = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's')
@@ -957,6 +1067,7 @@ export function mount({ data, save }) {
     true,
   )
   function syncRouter() {
+    syncFree()
     $('routerOptions').hidden = form.url.value.trim() !== openRouter
   }
   form.url.oninput = () => {
@@ -974,10 +1085,11 @@ export function mount({ data, save }) {
     }
     stopAnalysis()
     if (b.analysis) delete b.analysis.error
+    loreJob?.abort()
     theme.commit()
     sessionStorage.setItem('lr-url', cfg.url)
     sessionStorage.setItem('lr-key', form.key.value.trim())
-    epoch++
+    invalidate()
     pausedJob = undefined
     failure = ''
     dialog.close()

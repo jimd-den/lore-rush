@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lore Rush</title>
-  <link rel="stylesheet" href="style.css?v=20261216-5" />
+  <link rel="stylesheet" href="style.css?v=20261216-7" />
   <header>
     <strong aria-label="Lore Rush"
       ><svg width="34" height="34" viewBox="-18 -18 36 36" fill="none" stroke="currentColor">
@@ -22,6 +22,7 @@
     </button>
   </header>
   <main>
+    <div id="limits" role="status"><div id="analysisLimit"></div><div id="inquiryLimit"></div></div>
     <section id="inquiry">
       <div id="mode" hidden class="row"></div><div id="scene" aria-live="polite"></div>
       <div id="actions"></div>
@@ -49,11 +50,17 @@
       </form>
       <h2>Mythos</h2>
       <p>Combine worlds for generated inquiries. Leave all unchecked for everyday settings.</p>
-      <div id="worlds"></div>
-      <details>
-        <summary>Create a world</summary>
+      <form id="seedForm">
+        <label>Start with one word<input id="seed" placeholder="Clockwork" required maxlength="120" /></label>
+        <button class="solid" id="build">Build lorebook ↗</button>
+        <button type="button" id="undoLore" hidden>Undo draft</button>
+        <p id="loreStatus" role="status">Uses your model. Review the draft before saving.</p>
+      </form>
+      <details id="loreEditor">
+        <summary>Create a world or paste raw lore</summary>
         <form id="world"></form>
       </details>
+      <div id="worlds"></div>
     </section>
     <section hidden id="atlas">
       <small>03 &nbsp; / &nbsp; Concept map</small><h1>Atlas</h1>
@@ -97,6 +104,14 @@
         <label>Model<input name="model" /></label>
         <label>API key<input name="key" type="password" autocomplete="off" /></label>
         <div id="routerOptions">
+          <label>Free models<select id="freeModels">
+            <option value="">Use model field above</option>
+            <option value="openrouter/free">Auto free · OpenRouter chooses</option>
+          </select></label>
+          <button id="refreshModels" type="button" class="accent">Refresh free models ↻</button>
+          <small id="catalogStatus" role="status"></small>
+          <label><input name="freeSwitch" type="checkbox" checked /> Switch to Auto free on model limits</label>
+          <p>For a selected :free model, allow another free model to handle the same step. Shared limits still require a wait. Web search can cost extra.</p>
           <label><input name="thinking" type="checkbox" /> Thinking · OpenRouter</label>
           <p>Request extra reasoning on all calls. Model support varies. May increase cost and waiting time.</p>
           <label><input name="webSearch" type="checkbox" /> Web search · OpenRouter</label>
@@ -121,20 +136,22 @@
   </dialog>
   <script type="importmap">
       { "imports": {
-        "./js/art.js": "./js/art.js?v=20261216-5",
-        "./js/demo.js": "./js/demo.js?v=20261216-5",
-        "./js/compiler.js": "./js/compiler.js?v=20261216-5",
-        "./js/engine.js": "./js/engine.js?v=20261216-5",
-        "./js/learner.js": "./js/learner.js?v=20261216-5",
-        "./js/main.js": "./js/main.js?v=20261216-5",
-        "./js/report.js": "./js/report.js?v=20261216-5",
-        "./js/revisits.js": "./js/revisits.js?v=20261216-5",
-        "./js/starter.js": "./js/starter.js?v=20261216-5",
-        "./js/storage.js": "./js/storage.js?v=20261216-5",
-        "./js/styles.js": "./js/styles.js?v=20261216-5",
-        "./js/theme.js": "./js/theme.js?v=20261216-5",
-        "./js/ui.js": "./js/ui.js?v=20261216-5"
+        "./js/art.js": "./js/art.js?v=20261216-7",
+        "./js/demo.js": "./js/demo.js?v=20261216-7",
+        "./js/compiler.js": "./js/compiler.js?v=20261216-7",
+        "./js/free.js": "./js/free.js?v=20261216-7",
+        "./js/engine.js": "./js/engine.js?v=20261216-7",
+        "./js/lore.js": "./js/lore.js?v=20261216-7",
+        "./js/learner.js": "./js/learner.js?v=20261216-7",
+        "./js/main.js": "./js/main.js?v=20261216-7",
+        "./js/report.js": "./js/report.js?v=20261216-7",
+        "./js/revisits.js": "./js/revisits.js?v=20261216-7",
+        "./js/starter.js": "./js/starter.js?v=20261216-7",
+        "./js/storage.js": "./js/storage.js?v=20261216-7",
+        "./js/styles.js": "./js/styles.js?v=20261216-7",
+        "./js/theme.js": "./js/theme.js?v=20261216-7",
+        "./js/ui.js": "./js/ui.js?v=20261216-7"
       } }
     </script>
-    <script type="module" src="js/main.js?v=20261216-5"></script>
+    <script type="module" src="js/main.js?v=20261216-7"></script>
 </html>

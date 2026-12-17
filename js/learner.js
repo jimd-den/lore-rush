@@ -65,7 +65,42 @@ export function priority(book, id, now = Date.now()) {
   const gap = book.events.length - s.last
   return (gap === 1 ? -8 : 0) + (s.due <= now ? 7 : s.repair ? 5 : 1) + Math.min(3, gap * 0.25) - mastery(s)
 }
+// Prefer distant, unrelated sections among equally urgent choices.
+// Include the current card and queued drafts so prefetch cannot form a block.
+export function interleave(book, queued = [], now = Date.now()) {
+  const recent = [
+    ...new Set([
+      ...queued,
+      book.current?.id,
+      book.skipped?.current?.id,
+      ...(book.events || [])
+        .slice(-4)
+        .reverse()
+        .map((e) => e.id),
+    ]),
+  ]
+    .map((id) => book.concepts[id])
+    .filter(Boolean)
+    .slice(0, 4)
+  const span = book.analysis?.units.length || book.concepts.length
+  return (id) => {
+    const c = book.concepts[id]
+    if (!c || !recent.length) return 0
+    const state = book.states[id]
+    if (state?.repair || state?.due <= now) return 0
+    let distance = 1
+    for (const [i, last] of recent.entries()) {
+      if (last.id === id) return i === 0 ? -6 : -1
+      const gap = Math.abs((c.position ?? c.id) - (last.position ?? last.id))
+      const related = c.links?.includes(last.id) || (c.source && c.source === last.source)
+      const separation = related ? 0 : Math.min(1, gap / Math.max(1, span))
+      distance = Math.min(distance, separation + i * 0.04)
+    }
+    return distance * 1.5
+  }
+}
 export function choose(book, pool, now = Date.now()) {
+  const spread = interleave(book, [], now)
   // Novelty is an eligibility rule. Priority and difficulty only rank eligible cases.
   const fresh = new Set(pool.filter((q) => !book.states[q.id]?.seen.includes(q.context)).map((q) => q.id))
   pool = pool.filter((q) => {
@@ -82,6 +117,7 @@ export function choose(book, pool, now = Date.now()) {
     const penalty = recent < 0 ? 0 : recent === 0 ? 100 : Math.max(0, 6 - recent * 0.32)
     return (
       priority(book, q.id, now) +
+      spread(q.id) +
       (repair ? 2 : 0) +
       (q.seminar && recent < 0 ? 2 : 0) +
       (q.transfer && state?.seen.length === 1 ? 1.1 : 0) -

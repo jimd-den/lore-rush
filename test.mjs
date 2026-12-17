@@ -1045,3 +1045,219 @@ test('OpenRouter search only reaches the writer, thinking is independent and loc
     }
   }
 })
+
+import { autoFree, freeModels, limits } from './js/free.js'
+import { openRouter as routerURL } from './js/engine.js'
+const freeId = 'demo/tiny:free'
+const throttle = (message, headers = {}) =>
+  new Response(JSON.stringify({ error: { message } }), { status: 429, headers })
+test('free picker excludes paid, ambiguous and non-text models', () => {
+  const sample = { id: freeId, pricing: { prompt: '0', completion: '0' } }
+  assert.deepEqual(
+    freeModels([
+      sample,
+      sample,
+      { ...sample, id: 'paid/model' },
+      { id: 'missing/pricing:free' },
+      { ...sample, id: 'x/y:free', pricing: { prompt: 0, completion: 1 } },
+      { ...sample, id: 'x/z:free', architecture: { output_modalities: ['image'] } },
+    ]),
+    [freeId],
+  )
+})
+test('an upstream limit retries the same step with the free router and records the actual model', async () => {
+  const session = seminar(freeId),
+    requests = []
+  const ask = provider(
+    { model: freeId, url: routerURL, freeSwitch: true },
+    '',
+    { ms: 0, calls: 0 },
+    async (_, opts) => {
+      requests.push(JSON.parse(opts.body))
+      if (requests.length === 1) return throttle('Rate limited upstream', { 'Retry-After': '30' })
+      return new Response(
+        JSON.stringify({ model: 'demo/other:free', choices: [{ message: { content: '{"ok":true}' } }] }),
+      )
+    },
+    session,
+    { gate: limits() },
+  )
+  assert.deepEqual(await ask('test', {}, { ok: 'boolean' }), { ok: true })
+  assert.deepEqual(
+    requests.map((r) => r.model),
+    [freeId, autoFree],
+  )
+  assert.deepEqual(requests[0].messages, requests[1].messages)
+  assert.equal(session.exchanges[1].servedBy, 'demo/other:free')
+})
+test('shared cooldown honors Retry-After dates and long account limits pause without switching', async () => {
+  let now = 1700000000000
+  const gate = limits(
+    () => now,
+    async (ms) => {
+      now += ms
+    },
+  )
+  const future = now + 9000
+  await gate.limited(
+    throttle('account limit', { 'Retry-After': new Date(future).toUTCString() }),
+    freeId,
+    0,
+    true,
+  )
+  assert.equal(await gate.pick(autoFree, true), autoFree)
+  assert.equal(now, future)
+  await gate.limited(
+    throttle('daily account limit', { 'X-RateLimit-Reset': String(now + 3600000) }),
+    freeId,
+    0,
+    true,
+  )
+  await assert.rejects(gate.pick(freeId, true), /Retry after/)
+})
+test('no automatic switch for paid models or disabled fallback and waits are cancellable', async () => {
+  for (const [model, rotate] of [
+    ['demo/paid', true],
+    [freeId, false],
+  ]) {
+    let now = 0
+    const gate = limits(
+      () => now,
+      async (ms) => {
+        now += ms
+      },
+    )
+    await gate.limited(throttle('upstream', { 'Retry-After': '7' }), model, 0, rotate)
+    assert.equal(await gate.pick(model, rotate), model)
+    assert.equal(now, 7000)
+  }
+  const controller = new AbortController()
+  const gate = limits()
+  await gate.limited(throttle('account limit'), freeId, 0, true)
+  const pending = gate.pick(freeId, true, controller.signal)
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+})
+
+import { buildLore, loreFields } from './js/lore.js'
+import { refersToReading } from './js/engine.js'
+test('a word creates an editable structured lorebook with no study material sent', async () => {
+  const draft = await buildLore(' Clockwork ', async (task, input, shape) => {
+    assert.deepEqual(input, { seed: 'Clockwork' })
+    assert.deepEqual(Object.keys(shape), loreFields)
+    return Object.fromEntries(loreFields.map((k) => [k, 'Clockwork ' + k]))
+  })
+  assert.equal(draft.characters, 'Clockwork characters')
+  await assert.rejects(
+    buildLore('Seed', async () => ({ name: 'Unknown' })),
+    /Missing/,
+  )
+})
+test('long lore rotates through later chunks while keeping a stable world key', () => {
+  const worlds = [
+    {
+      active: true,
+      name: 'Harbor',
+      text: 'The tide covers the docks. '.repeat(30) + 'Nara repairs the lighthouse. '.repeat(12),
+    },
+  ]
+  const key = compose(worlds)
+  assert.match(compose(worlds, 1), /Nara/)
+  assert.ok(compose(worlds, 1).length < 950)
+  assert.equal(compose(worlds), key)
+  worlds[0].text += ' More.'
+  assert.notEqual(compose(worlds), key)
+})
+test('reject references to the reading in either part before calling the judge', async () => {
+  for (const phrase of [
+    'The passage suggests',
+    'According to the text',
+    'As noted above',
+    'The provided material says',
+    'The author believes',
+    'The chapter states',
+  ]) {
+    const b = practice()
+    let calls = 0
+    await assert.rejects(
+      generate(b, b.concepts[0], '', async () => {
+        calls++
+        return { ...example, claim: phrase + ' the heavy atlas lands first.' }
+      }),
+      /self-contained/,
+    )
+    assert.equal(calls, 1)
+  }
+  assert.equal(refersToReading('Mira drops a map in the courtyard.'), false)
+})
+test('long source scans interleaved contiguous batches, preserving coverage across reload and batch changes', async () => {
+  const lines = Array.from({ length: 120 }, (_, i) => 'Concept ' + i + ' has a separate rule.')
+  let b = book('Long', lines.join('\n'))
+  const starts = []
+  const ask = async (_, input) => {
+    const batch = input.source.split('\n')
+    starts.push(lines.indexOf(batch[0]))
+    assert.deepEqual(batch, lines.slice(starts.at(-1), starts.at(-1) + batch.length))
+    return { concepts: batch.map((row) => idea(row.split(' has')[0], row)) }
+  }
+  for (let i = 0; i < 4; i++) await analyzeNext(b, ask)
+  assert.deepEqual(starts, [0, 30, 60, 90])
+  b = structuredClone(b)
+  while (await analyzeNext(b, ask, 5)) {}
+  assert.equal(new Set(b.concepts.map((c) => c.quote)).size, 120)
+  assert.equal(progress(b).done, 120)
+})
+test('cached inquiries and generation spread equal-priority concepts across a long source', async () => {
+  const b = book()
+  for (let id = 0; id < 100; id++) {
+    b.concepts.push({ id, links: [], name: 'Topic ' + id, rule: 'Rule ' + id, quote: 'Rule ' + id })
+    b.pool.push({ id, context: 'Example ' + id, q: 'Scenario ' + id, level: 0, a: true, world: '' })
+  }
+  const ids = []
+  for (let i = 0; i < 12; i++) {
+    const q = choose(b, b.pool)
+    if (i) assert.ok(Math.abs(ids.at(-1) - q.id) > 12)
+    ids.push(q.id)
+    record(b, q, true, false)
+  }
+  b.events = []
+  b.states = {}
+  b.pool = b.pool.slice(0, 2)
+  const session = seminar()
+  await assert.rejects(
+    fill(
+      b,
+      '',
+      async () => {
+        throw Error('stop after selection')
+      },
+      '',
+      session,
+    ),
+    /stop after selection/,
+  )
+  assert.equal(session.concept.id, 99)
+})
+
+test('the writer sees the selected lore excerpt but the judge sees only the case and study evidence', async () => {
+  const b = practice()
+  const s = seminar()
+  s.setting = 'characters=Mira, text=The library has a vacuum chute.'
+  const result = await generate(
+    b,
+    b.concepts[0],
+    'stable-world-key',
+    async (task, input) => {
+      if (task.startsWith('Invent')) {
+        assert.equal(input.world, s.setting)
+        return example
+      }
+      assert.equal(input.world, undefined)
+      return task.startsWith('Challenge') ? verdict : agree
+    },
+    '',
+    s,
+  )
+  assert.equal(result.world, 'stable-world-key')
+  assert.ok(result.seminar.turns.some((t) => t.text === s.setting))
+})

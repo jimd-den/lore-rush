@@ -62,7 +62,7 @@ const key = (s) =>
     .replace(/\s+/gu, ' ')
     .trim()
     .replace(/[.!?]+$/, '')
-function merge(book, items, source) {
+function merge(book, items, source, position) {
   const names = new Map(),
     rules = new Map()
   for (const c of book.concepts) {
@@ -108,6 +108,7 @@ function merge(book, items, source) {
       conditions,
       quote,
       id: book.concepts.length,
+      position,
       source,
       links: [],
       prerequisites: [],
@@ -136,6 +137,21 @@ export async function analyzeNext(book, ask, size = 3, current = () => true) {
   const a = prepare(book)
   if (!a || a.paused) return
   const limit = Number.isInteger(size) ? Math.max(1, Math.min(5, size)) : 3
+  // Walk four distant sections round-robin. Keep each request contiguous
+  // and leave processed indices (including outstanding repairs) untouched.
+  if (!a.order && a.units.length - a.cursor >= 24) {
+    const first = a.cursor
+    const blocks = []
+    for (let i = first; i < a.units.length; i += limit) blocks.push(i)
+    const stride = Math.ceil(blocks.length / 4)
+    a.order = Array.from({ length: first }, (_, i) => i)
+    for (let i = 0; i < stride; i++) {
+      for (let j = i; j < blocks.length; j += stride) {
+        for (let k = blocks[j]; k < Math.min(blocks[j] + limit, a.units.length); k++) a.order.push(k)
+      }
+    }
+  }
+  const index = (i) => a.order?.[i] ?? i
   const retry = a.retry?.[0]
   const backfill = !retry && a.remaining?.length > 0
   const start = retry?.start ?? (backfill ? a.remaining[0] : a.cursor)
@@ -144,10 +160,11 @@ export async function analyzeNext(book, ask, size = 3, current = () => true) {
   while (
     !backfill &&
     end < Math.min(a.units.length, start + limit, retry?.end ?? Infinity) &&
-    a.units.slice(start, end + 1).join('\n').length <= 1400
+    index(end) === index(start) + end - start &&
+    a.units.slice(index(start), index(end) + 1).join('\n').length <= 1400
   )
     end++
-  const source = a.units.slice(start, end).join('\n')
+  const source = a.units.slice(index(start), index(start) + end - start).join('\n')
   const previous = book.concepts.slice(-24).map((c) => c.name)
   const { concepts } = await ask(
     'Extract up to ' +
@@ -158,7 +175,7 @@ export async function analyzeNext(book, ask, size = 3, current = () => true) {
     0.1,
   )
   if (!current()) return
-  const { added, invalid, quotes } = merge(book, concepts, source)
+  const { added, invalid, quotes } = merge(book, concepts, source, index(start))
   if (retry) {
     if (end < retry.end) retry.start = end
     else a.retry.shift()
@@ -170,7 +187,7 @@ export async function analyzeNext(book, ask, size = 3, current = () => true) {
     if (end - start > 1 && quotes.length) {
       a.remaining = []
       for (let i = start; i < end; i++) {
-        const unit = a.units[i]
+        const unit = a.units[index(i)]
         if (!quotes.some((q) => unit.includes(q) || q.includes(unit))) a.remaining.push(i)
       }
     }

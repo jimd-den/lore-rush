@@ -929,3 +929,24 @@ summary::marker {
   display: block;
   margin-bottom: 4px;
 }
+
+#limits > div:not(:empty) {
+  width: min(91%, var(--width));
+  margin: 8px auto;
+  color: var(--accent);
+  font: 13px/1.5 var(--mono);
+}
+#freeModels {
+  margin-bottom: 0;
+}
+
+#world textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+#world textarea[name='text'] {
+  min-height: 140px;
+}
+#worlds p {
+  white-space: pre-wrap;
+}

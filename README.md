@@ -25,6 +25,22 @@ Use a modern browser with IndexedDB. Opening index.html via file:// can block mo
   Edit CSS variables to change paper, ink, accent, solar disc and type.
   The landscape and orbit engraving are seeded SVG. Reduced motion is respected.
 
+## Build a lorebook
+
+In **Archive → Mythos**, enter a seed such as *Clockwork* and select
+**Build lorebook**. The configured model receives the seed and a writing
+prompt. This uses the same billing, retry and rate-limit settings as other
+calls. It does not request web search. Generated details may be invented.
+Review the editable draft and choose **Save & activate**. A draft survives
+reload. Undo draft restores the previous form during the same session.
+
+You can also paste stories directly or load a text or Markdown file.
+The complete lore stays in the library. Long entries rotate through
+short excerpts across new cases. World settings determine the situation,
+while the study source determines the answer. The seminar shows the excerpt
+used. Questions must stand alone. Common references to a passage or reading
+are rejected before verification and filtered from the saved queue.
+
 ## Question and answer styles
 
 In Settings, expand **Question & answer styles**. Enable either side or both.
@@ -48,7 +64,24 @@ previously cached cases for the selected world.
 
 ## OpenRouter controls
 
-Settings → Model & difficulty has two independent switches for the standard
+Under **Settings → Model & difficulty**, choose **Auto free** for OpenRouter
+to route each call, or tap **Refresh free models** and choose a named model.
+Refresh reads the public catalog without sending your key or study material.
+Save settings to apply. Generation still needs an OpenRouter API key.
+The list includes text models marked :free with zero input, output and
+request prices. Availability changes. Web search can still incur charges.
+
+**Switch to Auto free on model limits** defaults on for named free models.
+On an upstream HTTP 429, Lore Rush can retry the same step via openrouter/free.
+The router chooses the underlying model and may choose the original again.
+Shared account limits block both analysis and inquiry in this tab. Unknown
+limits trigger a wait before fallback. The app uses Retry-After or reset
+headers when available, spaces retries, and makes at most three attempts per
+provider call. A wait over two minutes pauses the job with a retry time.
+Cooldowns live in memory until reload. Inspect calls shows the requested
+model and the model returned by the provider when available.
+
+Settings → Model & difficulty also has two independent switches for the standard
 OpenRouter endpoint. Both default to off. Thinking requests reasoning on
 each model call. Support depends on the model. Web search requests up to
 three results through the web plugin only during scenario writing. Search
@@ -115,6 +148,13 @@ A batch takes up to that many text units and at most 1,400 characters.
 Each unit is generally a sentence or list item. Long units are divided
 and short headings can accompany the next sentence. When only some units
 receive supporting quotes, the rest get one individual pass.
+
+With at least 24 unread units, the compiler schedules contiguous batches
+from four parts of the unread text in rotation. Each concept records its
+batch position. Both prefetch and inquiry selection favor concepts distant
+from recent and queued topics, using links and shared evidence to identify
+related ideas. Older concepts fall back to their original IDs for position.
+Due reviews, corrections and manual focus can still revisit related topics.
 
 The percentage measures scanned units, not the fraction of all possible
 ideas found. The provider can omit or misinterpret an idea. Every accepted
