@@ -378,7 +378,7 @@ export function mount({ data, save }) {
     if (failure) {
       el.innerHTML =
         '<button id="continueGeneration" class="solid">Continue</button> ' +
-        escape(failure.slice(0, 180)) +
+        escape(failure.slice(0, 600)) +
         ' <button id="status-retry">Start over</button>'
       $('continueGeneration').onclick = continueGeneration
       $('status-retry').onclick = () => {

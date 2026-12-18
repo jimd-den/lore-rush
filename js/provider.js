@@ -12,23 +12,47 @@ function schemaFor(shape) {
   return { type: 'object', properties, required: Object.keys(shape), additionalProperties: false }
 }
 
-export function validate(value, shape) {
+function describe(value) {
+  if (value === undefined) return 'missing'
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'an array of ' + value.length
+  if (typeof value === 'string')
+    return value.trim()
+      ? 'a string of ' + value.length + ' characters starting "' + value.trim().slice(0, 40) + '"'
+      : 'an empty string'
+  if (typeof value === 'object') return 'an object with fields ' + Object.keys(value).join(', ')
+  return typeof value + ' ' + String(value)
+}
+
+export function validate(value, shape, path = '') {
   const problems = []
-  if (!value || typeof value !== 'object' || Array.isArray(value)) problems.push('expected one JSON object')
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    problems.push((path || 'reply') + ' expected one JSON object, got ' + describe(value))
   else {
     for (const [k, type] of Object.entries(shape)) {
       const field = value[k]
+      const at = path ? path + '.' + k : k
       const max = ['scene', 'claim', 'clue', 'detail', 'decision', 'hint', 'challenge'].includes(k)
         ? 2400
         : 600
       if (type.items) {
         if (!Array.isArray(field) || field.length > type.max)
-          problems.push(k + ' must be an array of up to ' + type.max + ' items')
-        else for (const row of field) validate(row, type.items)
+          problems.push(
+            at + ' must be an array of up to ' + type.max + ' items, got ' + describe(field),
+          )
+        else
+          field.forEach((row, i) => {
+            try {
+              validate(row, type.items, at + '[' + i + ']')
+            } catch (e) {
+              problems.push(e.message.replace(/^Malformed model output — /, ''))
+            }
+          })
         continue
       }
       if (Array.isArray(type)) {
-        if (!type.includes(field)) problems.push(k + ' must be one of ' + type.join(', '))
+        if (!type.includes(field))
+          problems.push(at + ' must be one of ' + type.join(', ') + ', got ' + describe(field))
         continue
       }
       if (
@@ -37,16 +61,22 @@ export function validate(value, shape) {
         (type === 'string' && (!field.trim() || field.length > max))
       )
         problems.push(
-          k +
+          at +
             ' must be ' +
             (type === 'boolean'
               ? 'true or false without quotes'
-              : 'a nonempty string up to ' + max + ' characters'),
+              : 'a nonempty string up to ' + max + ' characters') +
+            ', got ' +
+            describe(field),
         )
     }
-    if (Object.keys(value).some((k) => !Object.hasOwn(shape, k))) problems.push('remove extra fields')
+    const extra = Object.keys(value).filter((k) => !Object.hasOwn(shape, k))
+    if (extra.length)
+      problems.push(
+        (path || 'reply') + ' remove extra field' + (extra.length > 1 ? 's ' : ' ') + extra.join(', '),
+      )
   }
-  if (problems.length) throw Error('Malformed model output — ' + problems.join(', '))
+  if (problems.length) throw Error('Malformed model output — ' + problems.join('; '))
   return value
 }
 
@@ -75,8 +105,24 @@ function completion(data, shape) {
   }
   const start = raw.indexOf('{'),
     end = raw.lastIndexOf('}')
-  if (start < 0 || end < start || raw.trimStart().startsWith('[')) throw SyntaxError()
-  return validate(JSON.parse(raw.slice(start, end + 1)), shape)
+  if (start < 0 || end < start || raw.trimStart().startsWith('['))
+    throw Error(
+      'Invalid JSON response — no JSON object found; reply starts "' +
+        raw.trim().slice(0, 60) +
+        '"',
+    )
+  try {
+    return validate(JSON.parse(raw.slice(start, end + 1)), shape)
+  } catch (e) {
+    if (e instanceof SyntaxError) {
+      const at = /position (\d+)/.exec(e.message)?.[1]
+      const near = at ? raw.slice(start + +at - 20, start + +at + 20) : raw.slice(start, start + 60)
+      throw Error(
+        'Invalid JSON response — ' + e.message + '; near "' + near.replace(/\s+/g, ' ') + '"',
+      )
+    }
+    throw e
+  }
 }
 
 // Opaque provider state belongs only to the same assistant turn and model.
@@ -248,7 +294,7 @@ export function provider(
           e instanceof SyntaxError ||
           e instanceof TypeError ||
           e?.name === 'TimeoutError' ||
-          /Missing model output|ran out of output budget|Malformed model output|Provider HTTP (429|5\d\d)/.test(
+          /Missing model output|ran out of output budget|Malformed model output|Invalid JSON response|Provider HTTP (429|5\d\d)/.test(
             reason,
           )
         if (!retryable || step >= 2) throw new ProviderError(reason)

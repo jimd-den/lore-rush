@@ -1540,7 +1540,7 @@ test('a second proctor veto blocks writing even when the proposed decision chang
   assert.equal(session.turns.filter((t) => t.speaker === 'Proctor').length, 2)
 })
 
-import { assistantTurn } from './js/provider.js'
+import { assistantTurn, validate as validateShape } from './js/provider.js'
 import { imageModels, illustrate } from './js/illustrations.js'
 
 test('thinking continuity stays in memory and only follows the same assistant and model', async () => {
@@ -1646,6 +1646,18 @@ test('a new application resets blocked planning without losing focus or learner 
   assert.equal(s.rounds, undefined)
   assert.equal(b.events.length, 0)
   assert.match(s.recovery, /missing/)
+})
+test('malformed output names the field, the row and what arrived instead', () => {
+  assert.throws(
+    () => validateShape({ status: 'UNKNOWN', extra: 1 }, { status: ['SUPPORTED', 'AMBIGUOUS'] }),
+    /status must be one of SUPPORTED, AMBIGUOUS, got a string of 7 characters starting "UNKNOWN"; reply remove extra field extra/,
+  )
+  assert.throws(
+    () =>
+      validateShape({ items: [{ name: 'ok' }, { name: 5 }] }, { items: { max: 3, items: { name: 'string' } } }),
+    /items\[1\]\.name must be a nonempty string up to 600 characters, got number 5/,
+  )
+  assert.throws(() => validateShape('nope', { a: 'string' }), /reply expected one JSON object, got a string/)
 })
 test('long evidence and extended scene survive planning, review and explanation', async () => {
   const clue = 'Both parcels are released at the same height. '.repeat(16)

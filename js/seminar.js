@@ -34,5 +34,7 @@ export function rejectionGuidance(message) {
     'Untraceable principle':
       'the quote was not found in the passage; copy the quote character for character from the passage',
   }
-  return known[message] || message
+  if (known[message]) return known[message]
+  const prefix = Object.keys(known).find((k) => message.startsWith(k + ' — '))
+  return prefix ? known[prefix] + '. Exactly: ' + message.slice(prefix.length + 3) : message
 }
