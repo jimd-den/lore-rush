@@ -1,3 +1,4 @@
+import { offlineEncounter } from './encounters.js'
 // Offline transfer cases change the decision, not just the objects in a question.
 // Keep these separate from the labeled fixtures used by the model benchmark.
 import { lunar } from './starter.js'
@@ -83,5 +84,9 @@ export function installRevisits(books) {
         quote: example.quote,
       })
     })
+    for (const item of [...book.pool, book.current, book.suspended?.current, book.skipped?.current]) {
+      if (item && item.world === undefined && explanations.has(item.q))
+        item.encounter = offlineEncounter(item)
+    }
   }
 }

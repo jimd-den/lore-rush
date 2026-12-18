@@ -9,6 +9,7 @@ const topics = [
       'On the Moon, a hammer and a feather are dropped together from the same height. The hammer lands first.',
       false,
       'Gravity is the pull that makes things fall. On Earth, a feather spreads out and catches air, which slows it down.\n\nThe Moon has almost no air. The hammer and feather start together and gain speed at the same rate, so they land together.\n\nImagine dropping a flat page and a paper ball. Much of the difference you see on Earth comes from the air.',
+      'The hammer lands first.',
     ],
     [
       'A coin and a brick fall side by side in a vacuum. Doubling the brick’s mass alone leaves the race a tie.',
@@ -127,8 +128,9 @@ const topics = [
 ]
 const concepts = topics.map(([name, rule, trap, links], id) => ({ id, name, rule, trap, links, quote: rule }))
 const pool = topics.flatMap(([, rule, , , ...rows], id) =>
-  rows.map(([q, a, why], i) => ({
+  rows.map(([q, a, why, claim], i) => ({
     id,
+    ...(claim ? { claim } : {}),
     q,
     a,
     why,

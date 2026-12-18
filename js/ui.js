@@ -1,3 +1,6 @@
+import { encounterFor } from './encounters.js'
+import { bindDeck } from './deck.js'
+import { bindConsole, renderTrace, stageFor } from './console.js'
 import { bindIllustrations } from './illustrations.js'
 import { bindLoreEditor } from './lore-editor.js'
 import { bindFree, autoFree, isFree } from './free.js'
@@ -21,7 +24,7 @@ import {
   note,
   snapshot,
 } from './engine.js'
-import { signal, engraving, constellation } from './art.js'
+import { constellation } from './art.js'
 import { report } from './report.js'
 
 const $ = (id) => document.getElementById(id)
@@ -31,7 +34,30 @@ const escape = (text) =>
     .replaceAll('"', '&quot;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-const nav = [...document.querySelectorAll('nav button')]
+
+function encounterResult(item, given, answer, feedback) {
+  const chosen = given ? item.right : item.left
+  const best = answer ? item.right : item.left
+  const aligned = given === answer
+  return (
+    '<div class="verdict"><small>Outcome</small><h1>' +
+    escape(item.outcome) +
+    '</h1></div>' +
+    '<div class="choiceResult" data-aligned="' +
+    aligned +
+    '"><small>' +
+    (aligned ? 'Supported' : 'Reconsider') +
+    '</small> You chose “' +
+    escape(chosen) +
+    '”' +
+    (aligned ? '' : '. The evidence favors “' + escape(best) + '”') +
+    '</div>' +
+    (feedback === 'Quiet'
+      ? ''
+      : '<details class="replay"><summary>Review the situation</summary>' + escape(item.scene) + '</details>')
+  )
+}
+
 const pages = ['inquiry', 'archive', 'atlas']
 
 export function mount({ data, save }) {
@@ -55,6 +81,7 @@ export function mount({ data, save }) {
     inquiryController = new AbortController()
     $('inquiryLimit').textContent = ''
   }
+  const statusLight = bindConsole(data, save)
   const theme = bindTheme(data, form.palette)
   const refreshStyles = bindStyles($('styleFields'))
   const key = () =>
@@ -65,7 +92,6 @@ export function mount({ data, save }) {
         : ''
   const illustrations = bindIllustrations(form, cfg, key, m, save)
   const ready = () => cfg.enabled && cfg.model && (cfg.url !== openRouter || key())
-  const art = (seed) => (document.documentElement.dataset.art === 'Signal' ? signal(seed) : engraving(seed))
   const pool = () => {
     const world = compose(data.worlds)
     const style = styles(cfg)
@@ -87,13 +113,14 @@ export function mount({ data, save }) {
     return data.visits.at(-1)
   }
   visit()
-  function render(autoImage = false) {
-    illustrations.cancel()
+  function render(autoImage = false, preserve = false) {
     pages.forEach((name, i) => {
-      $(name).hidden = i !== page
-      nav[i].setAttribute('aria-current', String(i === page))
+      $(name).hidden = i !== 0 && i !== page
     })
-    if (page === 0) inquiry(autoImage)
+    if (!page && (!preserve || !b.current || (b.hint && $('hint')))) {
+      illustrations.cancel()
+      inquiry(autoImage)
+    }
     if (page === 1) archive()
     if (page === 2) atlas()
     save()
@@ -227,20 +254,21 @@ export function mount({ data, save }) {
       }
     }
   }
-  function go(i) {
+  function go(i, preserve = false) {
     if (i !== 1) {
       $('records').open = false
       $('dataset').selectedIndex = 0
     }
+    deck.page(i)
     page = i
     prepare(b)
-    render()
+    render(false, preserve)
     showStatus()
-    window.scrollTo(0, 0)
+    if (!page && !preserve) $('viewport').scrollTop = 0
     if (!page) prefetch()
     scan()
   }
-  nav.forEach((el, i) => (el.onclick = () => go(i)))
+  const deck = bindDeck(go)
 
   const panel = $('seminar')
   let inspecting = false
@@ -269,60 +297,10 @@ export function mount({ data, save }) {
       panel.close()
       continueGeneration()
     }
-    const log = $('transcript')
-    const calls = trace?.exchanges || []
-    $('telemetry').hidden = !calls.length
-    $('inspect').textContent = inspecting ? 'Discussion' : 'Inspect calls'
-    $('inspect').setAttribute('aria-pressed', String(inspecting))
-    if (calls.length) {
-      const ms = trace.elapsed ?? Date.now() - trace.started
-      const cost = calls.every((call) => call.cost != null)
-        ? '$' + calls.reduce((n, c) => n + c.cost, 0).toFixed(5)
-        : 'Cost unknown'
-      const groups = new Map()
-      for (const call of calls) {
-        const label = call.stage || stageOf(call.messages[0].content)
-        const item = groups.get(label) || { count: 0, ms: 0, cost: 0 }
-        item.count++
-        item.ms += call.ms || 0
-        item.cost = item.cost == null || call.cost == null ? null : item.cost + call.cost
-        groups.set(label, item)
-      }
-      const last = calls.at(-1).refill
-      const subtotal = last
-        ? ' · ' + calls.filter((c) => c.refill === last).length + ' in refill ' + last
-        : ''
-      $('stats').textContent = calls.length + ' calls · ' + (ms / 1000).toFixed(1) + ' s · ' + cost + subtotal
-      if (inspecting)
-        $('stats').textContent +=
-          ' · ' +
-          [...groups]
-            .map(
-              ([label, g]) =>
-                label +
-                ' ×' +
-                g.count +
-                ' (' +
-                (g.ms / 1000).toFixed(1) +
-                's' +
-                (g.cost == null ? '' : ', $' + g.cost.toFixed(5)) +
-                ')',
-            )
-            .join(' · ')
-    }
-    if (!trace) {
-      log.textContent = latest
-        ? 'No discussion recorded for this source yet. Enable generation in Settings to start.'
-        : !b.current
-          ? 'No current inquiry.'
-          : b.current.world === undefined
-            ? 'This is a bundled case. No model was involved.'
-            : 'This case predates seminar records.'
-      return
-    }
     // Reading the seminar can expose the intended verdict. Count that exposure
     // as assistance on the next answer, including for a prefetched case.
     if (
+      trace &&
       trace.turns.some((t) => t.speaker === 'Brief') &&
       !(b.response != null && trace.turns === b.current?.seminar?.turns)
     ) {
@@ -332,73 +310,31 @@ export function mount({ data, save }) {
       }
       $('activity').textContent += ' · Includes spoilers. This attempt counts as assisted.'
     }
-    if (inspecting && calls.length) {
-      const opened = new Set([...log.querySelectorAll('details[open]')].map((d) => d.dataset.index))
-      log.innerHTML = calls
-        .map((call, i) => {
-          const time = call.ms == null ? 'pending' : call.ms + ' ms'
-          const title = stageOf(call.messages[0].content)
-          const message = call.messages
-            .map((m) => '<small>' + escape(m.role) + '</small>' + escape(m.content))
-            .join('\n\n')
-          const reply =
-            call.error || (call.reply ? JSON.stringify(call.reply, null, 2) : 'Waiting for response…')
-          return (
-            '<details data-index="' +
-            i +
-            '" ' +
-            (opened.has(String(i)) ? 'open' : '') +
-            '><summary>' +
-            (i + 1) +
-            ' · ' +
-            escape(title) +
-            '</summary><small>' +
-            time +
-            ' · Temperature ' +
-            call.heat +
-            (call.model
-              ? ' · ' +
-                escape(call.model) +
-                (call.servedBy && call.servedBy !== call.model ? ' → ' + escape(call.servedBy) : '')
-              : '') +
-            (call.thinking == null
-              ? ''
-              : ' · Thinking requested ' +
-                (call.thinking ? 'on' : 'off') +
-                ' · Web search ' +
-                (call.search ? 'requested' : 'off')) +
-            '</small>' +
-            message +
-            '\n\n<small>Response</small>' +
-            escape(reply) +
-            (call.sources?.length ? '<small>Web sources</small>' + escape(call.sources.join('\n')) : '') +
-            '</details>'
-          )
-        })
-        .join('')
-      return
-    }
-    const follow = log.scrollHeight - log.clientHeight - log.scrollTop < 32
-    log.innerHTML = trace.turns
-      .map(
-        (t) =>
-          '<article><small>' +
-          escape(t.speaker) +
-          ' · ' +
-          (t.ms / 1000).toFixed(1) +
-          's</small><div>' +
-          escape(t.text) +
-          '</div></article>',
-      )
-      .join('')
-    if (follow) log.scrollTop = log.scrollHeight
+    renderTrace({ trace, inspecting, latest, current: b.current, escape, stageOf })
   }
   function openDiscussion(live) {
     inspecting = false
+    $('stageFilter').value = ''
     latest = live
     pinned = live ? newest() : undefined
     if (!panel.open) panel.showModal()
     discussion()
+  }
+  $('stageFilter').onchange = () => {
+    discussion()
+    $('transcript').scrollTop = 0
+  }
+  $('uplink').onclick = () => openDiscussion(true)
+  $('stages').onclick = (e) => {
+    const btn = e.target.closest('button')
+    if (!btn) return
+    inspecting = true
+    discussion()
+    $('stageFilter').value = btn.dataset.stage
+    $('stageFilter').onchange()
+    btn.scrollIntoView({ inline: 'center', block: 'nearest' })
+    const item = $('transcript').querySelector('details:last-child')
+    if (item) item.open = true
   }
   $('inspect').onclick = () => {
     inspecting = !inspecting
@@ -436,6 +372,7 @@ export function mount({ data, save }) {
     prefetch(undefined, resume)
   }
   function showStatus() {
+    statusLight(failure ? 'paused' : busy ? 'busy' : 'idle', failure ? 'Paused' : busy ? stage : 'AI console')
     discussion()
     const el = $('status')
     if (failure) {
@@ -496,6 +433,7 @@ export function mount({ data, save }) {
     const version = epoch,
       current = b
     const session = resume?.session ?? seminar(cfg.model, styles(cfg), cfg.proctored !== false)
+    session.encounters ??= !cfg.classic
     session.lengthGuide ??=
       cfg.caseLength === 'Quick'
         ? 'Prefer a brief scene that fits in a few lines.'
@@ -549,7 +487,7 @@ export function mount({ data, save }) {
           world,
           (...args) => {
             if (version !== epoch) throw Error('Source or configuration changed')
-            stage = stageOf(args[0])
+            stage = stageFor(args[2])
             session.stage = stage
             const pending = ask(...args)
             showStatus()
@@ -708,7 +646,7 @@ export function mount({ data, save }) {
     b.response = given
     if (cfg.vibrate) navigator.vibrate?.(given === b.current.a ? 20 : [12, 45, 12])
     render(b.events.length % 4 === 0)
-    window.scrollTo(0, 0)
+    $('viewport').scrollTop = 0
     prefetch()
   }
   function inquiry(autoImage = false) {
@@ -720,11 +658,16 @@ export function mount({ data, save }) {
         (item) => !ready() || (!b.states[item.id]?.seen.includes(item.context) && !b.recent.includes(item.q)),
       )
       if (available.length > 1 || available[0]?.q !== b.recent[0]) b.current = choose(b, available)
+      if (b.current) delete b.current.display
       if (b.current) b.recent = [b.current.q, ...b.recent].slice(0, 24)
     }
     const q = b.current
-    scene.classList.toggle('longCase', (q?.q.length || 0) > 280)
-    const feedback = theme.question(q)
+    const encounter = q && !cfg.classic ? encounterFor(q) : null
+    const text = encounter?.scene || q?.q || ''
+    scene.classList.toggle('longCase', text.length > 280)
+    scene.classList.toggle('encounter', !!encounter)
+    actions.classList.toggle('decisions', !!encounter)
+    const { feedback, draw } = theme.question(q)
     const mode = $('mode')
     mode.hidden = !b.focus && !b.skipped
     mode.replaceChildren()
@@ -739,6 +682,7 @@ export function mount({ data, save }) {
         go(0)
       }
     }
+    scene.classList.toggle('answered', b.response != null)
     $('skip').hidden = !!b.focus || !q || b.response != null
     $('skip').onclick = advance
     $('progress').textContent = b.title
@@ -746,7 +690,7 @@ export function mount({ data, save }) {
       $('progress').onclick = () => go(2)
       $('progress').title = 'Open Atlas'
       scene.innerHTML =
-        art(0) +
+        '<div class="loader" aria-hidden="true">◇</div>' +
         '<h2>' +
         escape(b.title) +
         '</h2><p>' +
@@ -789,19 +733,26 @@ export function mount({ data, save }) {
     const label =
       '<small class="folio">' +
       escape(b.title) +
-      ' &nbsp; / &nbsp; Inquiry ' +
+      ' &nbsp; / &nbsp; ' +
       String(b.events.length + (b.response == null ? 1 : 0)).padStart(2, '0') +
       (revisit > 0 ? ' &nbsp; · &nbsp; Revisit ' + revisit : '') +
       '</small>'
     if (b.response == null) {
+      const heading = encounter?.title || q.format
+      const last = text.split(/(?<=[.!?])\s+/).at(-1)
+      const emphasis = encounter
+        ? last !== text && last.length < 112 && text.length <= 280
+          ? last
+          : null
+        : q.claim
       scene.innerHTML =
-        art([...q.q].reduce((seed, ch) => (seed * 31 + ch.codePointAt(0)) % 99991, 0)) +
-        (q.format ? '<small class="caseFormat">' + escape(q.format) + '</small>' : '') +
+        draw() +
+        (heading ? '<small class="caseFormat">' + escape(heading) + '</small>' : '') +
         label +
         '<h1>' +
-        (q.claim && q.q.endsWith(q.claim)
-          ? escape(q.q.slice(0, -q.claim.length)) + '<span class="decision">' + escape(q.claim) + '</span>'
-          : escape(q.q)) +
+        (emphasis && text.endsWith(emphasis)
+          ? escape(text.slice(0, -emphasis.length)) + '<span class="decision">' + escape(emphasis) + '</span>'
+          : escape(text)) +
         '</h1>' +
         (b.hint
           ? (b.peeked ? '<small>Assisted retry</small>' : '') + '<p>' + escape(q.hint) + '</p>'
@@ -812,37 +763,50 @@ export function mount({ data, save }) {
           render()
         }
       actions.innerHTML =
-        '<div class="row"><button class="choice" id="false"><kbd>←</kbd> False</button><button class="choice" id="true">True <kbd>→</kbd></button></div>'
+        '<div class="row"><button class="choice" id="false"><kbd aria-hidden="true">←</kbd><span>' +
+        escape(encounter?.left || 'False') +
+        '</span></button><button class="choice" id="true"><span>' +
+        escape(encounter?.right || 'True') +
+        '</span><kbd aria-hidden="true">→</kbd></button></div>'
       $('false').onclick = () => answer(false)
       $('true').onclick = () => answer(true)
     } else {
       const recall = b.events.at(-1).prompt
+      const result = encounter
+        ? encounterResult(encounter, b.response, q.a, feedback)
+        : '<h3>' +
+          escape(q.q) +
+          '</h3><div class="verdict"><h1 class="accent">' +
+          (feedback === 'Quiet'
+            ? ''
+            : (b.response === q.a
+                ? ['Correct', 'Confirmed', 'That follows']
+                : ['Reconsider', 'Check the premise', 'Look again'])[
+                feedback === 'Varied' ? b.phrase || 0 : 0
+              ] + ' · ') +
+          (q.a ? 'True' : 'False') +
+          '</h1></div>'
       scene.innerHTML =
         label +
-        '<h3>' +
-        escape(q.q) +
-        '</h3><div class="verdict"><h1 class="accent">' +
-        (feedback === 'Quiet'
-          ? ''
-          : (b.response === q.a
-              ? ['Correct', 'Confirmed', 'That follows']
-              : ['Reconsider', 'Check the premise', 'Look again'])[
-              feedback === 'Varied' ? b.phrase || 0 : 0
-            ] + ' · ') +
-        (q.a ? 'True' : 'False') +
-        '</h1></div>' +
+        result +
         (recall
           ? '<label>Why? Try explaining it before you look (optional).<textarea id="draft"></textarea></label>'
           : '') +
         '<details id="feedback" ' +
         (!recall || b.reflected ? 'open' : '') +
-        '><summary>Explanation</summary>' +
+        '><summary>Explanation</summary><small class="principle">' +
+        escape(c.name) +
+        '</small>' +
         q.why
           .split(/\n\n+/)
           .map(
             (part, i) =>
               '<p>' +
-              (i === 1 ? '<small>In this case</small>' : i === 2 ? '<small>Remember</small>' : '') +
+              (i === 1
+                ? '<small>In this case</small>'
+                : i === 2
+                  ? '<small>In everyday life</small>'
+                  : '<small>The principle</small>') +
               escape(part) +
               '</p>',
           )
@@ -884,7 +848,7 @@ export function mount({ data, save }) {
       actions.innerHTML =
         (b.undo ? '<button id="undo" title="Retry as assisted">Undo answer</button> ' : '') +
         '<button class="solid" id="next">' +
-        (b.focus ? 'Resume stream' : 'Next inquiry') +
+        (b.focus ? 'Resume stream' : encounter ? 'Next encounter' : 'Next inquiry') +
         ' &nbsp; ↑</button>'
       if ($('undo'))
         $('undo').onclick = () => {
@@ -911,7 +875,7 @@ export function mount({ data, save }) {
       Visits: data.visits,
       Metrics: m,
       Worlds: data.worlds,
-      Preferences: { settings, theme: data.theme },
+      Preferences: { settings, theme: data.theme, prompts: data.prompts },
       'Whole library': { ...data, settings },
     }
     const selector = $('dataset')
@@ -944,7 +908,7 @@ export function mount({ data, save }) {
     $('sources').innerHTML = data.books
       .map(
         (item, i) => `<article><div class="row"><h3>${escape(item.title)}</h3>
-      <button data-index="${i}" class="accent">${b === item ? 'Resume' : 'Study'} ↗</button></div>
+      <button data-index="${i}" aria-current="${b === item}" class="accent">${b === item ? 'Resume' : 'Study'} ↗</button></div>
       <small><span data-count="${i}">${quantity(item.concepts.length, 'concept')}</span> · ${quantity(counts(item).revisits, 'revisit')}</small><details><summary>Read source</summary><div style="white-space:pre-wrap">${escape(item.text)}</div></details></article>`,
       )
       .join('')
@@ -1070,9 +1034,17 @@ export function mount({ data, save }) {
     article.querySelector('details').open = true
     article.scrollIntoView({ block: 'center' })
   }
-  const dialog = document.querySelector('dialog')
+  const dialog = $('preferences')
+  let previousConfig
+  const configValues = () =>
+    JSON.stringify(
+      Array.from(form)
+        .filter((el) => el.name && !['palette', 'vibrate', 'classic'].includes(el.name))
+        .map((el) => [el.name, el.type === 'checkbox' ? el.checked : el.value]),
+    )
   $('settings').onclick = () => {
     $('config').reset()
+    for (const group of document.querySelectorAll('#config > details')) group.open = false
     for (const [k, v] of Object.entries(cfg)) {
       if (form[k].type === 'checkbox') form[k].checked = v
       else form[k].value = v
@@ -1081,9 +1053,11 @@ export function mount({ data, save }) {
     theme.open()
     refreshStyles()
     form.key.value = key() || ''
+    previousConfig = configValues()
     $('problem').textContent = failure
     $('advanced').open = !b.pool.length
     dialog.showModal()
+    dialog.scrollTop = 0
   }
   $('config').addEventListener(
     'invalid',
@@ -1105,6 +1079,30 @@ export function mount({ data, save }) {
   $('close').onclick = () => dialog.close()
   $('config').onsubmit = (e) => {
     e.preventDefault()
+    if (configValues() === previousConfig) {
+      const changed = !!cfg.classic !== form.classic.checked
+      cfg.classic = form.classic.checked
+      cfg.palette = form.palette.value
+      cfg.vibrate = form.vibrate.checked
+      theme.commit()
+      dialog.close()
+      if (changed && b.current) {
+        render()
+        $('viewport').scrollTop = 0
+        return
+      }
+      if (b.current) {
+        const offset = $('viewport').scrollTop
+        const { draw } = theme.question(b.current)
+        if (b.response == null) {
+          $('scene').querySelector('.art')?.remove()
+          $('scene').insertAdjacentHTML('afterbegin', draw())
+        }
+        $('viewport').scrollTop = offset
+      }
+      save()
+      return
+    }
     for (const el of form) {
       if (!el.name || el.name === 'key') continue
       cfg[el.name] =
@@ -1120,13 +1118,14 @@ export function mount({ data, save }) {
     pausedJob = undefined
     failure = ''
     dialog.close()
+    const offset = $('viewport').scrollTop
     go(page)
+    $('viewport').scrollTop = offset
   }
   document.onkeydown = (e) => {
     if (
       page ||
-      dialog.open ||
-      panel.open ||
+      document.querySelector('dialog[open]') ||
       e.repeat ||
       e.altKey ||
       e.ctrlKey ||
@@ -1143,14 +1142,32 @@ export function mount({ data, save }) {
   }
   let start
   $('inquiry').ontouchstart = (e) => {
-    start = e.target.closest('textarea,button') ? null : e.touches[0]
+    start = e.target.closest('textarea,button,summary,input,#dock') ? null : e.touches[0]
+  }
+  const resetDrag = () => {
+    $('scene').style.removeProperty('--drag')
+  }
+  $('inquiry').ontouchmove = (e) => {
+    if (!start || b.response != null) return
+    const dx = e.touches[0].clientX - start.clientX
+    if (Math.abs(dx) > Math.abs(e.touches[0].clientY - start.clientY))
+      $('scene').style.setProperty('--drag', Math.max(-18, Math.min(18, dx / 6)) + 'px')
+  }
+  $('inquiry').ontouchcancel = () => {
+    start = null
+    resetDrag()
   }
   $('inquiry').ontouchend = (e) => {
+    resetDrag()
     if (!start) return
     const dx = e.changedTouches[0].clientX - start.clientX,
       dy = e.changedTouches[0].clientY - start.clientY
     if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) answer(dx > 0)
-    else if (dy < -70 && innerHeight + scrollY >= document.body.scrollHeight - 2) $('next')?.click()
+    else if (
+      dy < -70 &&
+      $('viewport').clientHeight + $('viewport').scrollTop >= $('viewport').scrollHeight - 2
+    )
+      $('next')?.click()
     start = null
   }
   go(0)

@@ -1,4 +1,4 @@
-# Lore Rush V2
+# Lore Rush V3 · Infinite Inquiry
 
 Questions are disposable. Understanding is cumulative.
 
@@ -9,16 +9,21 @@ Use a modern browser with IndexedDB. Opening index.html via file:// can block mo
 
 ## Using Lore Rush
 
-- **Inquiry** resumes the current claim or feedback. Choose False with ← or F,
-  True with → or T, H for a hint, S to skip, ↑ or Enter to advance. Tap the controls
+The main view opens on an encounter. Pick an action or prediction in the fixed dock, then see what happens and why. Switch to classic True / False under **Settings → Controls**. Scroll the
+reading area for longer cases. Open **Menu** at the bottom or use the
+three lines in the header for the control center. Close a sheet to resume
+the same case. The waveform opens AI activity directly.
+
+- **Inquiry** resumes the current scene or feedback. Choose left with ← or F,
+  right with → or T, H for a hint, S to skip, ↑ or Enter to advance. Tap the controls
   or swipe horizontally to answer and up at the bottom to continue. Explanations and
   evidence are free. Occasionally try an explanation before revealing the answer,
   compare it yourself and acknowledge whether it covered the principle.
-- **Archive** switches sources, accepts pasted text and plain text or Markdown files,
-  and combines checked worlds for future generations. Each source keeps its own
+- **Library** switches sources. **Add source** accepts pasted text, plain text or Markdown files.
+  **Mythos** combines checked worlds for future generations. Each source keeps its own
   position. Start with 24 lunar physics and 15 photosynthesis inquiries without
   credentials. With generation off, the stream eventually recycles these examples.
-- **Atlas** connects up to eight recent concepts. Select a node to inspect evidence.
+- **Concepts** opens Atlas, which connects up to eight recent concepts. Select a node to inspect evidence.
   The list includes every compiled concept, review dates, assumptions to revisit
   and a collapsible summary for this browser.
 - **Settings** controls palette, optional vibrations, model and accuracy target.
@@ -27,7 +32,7 @@ Use a modern browser with IndexedDB. Opening index.html via file:// can block mo
 
 ## Build a lorebook
 
-In **Archive → Mythos**, enter a seed such as *Clockwork* and select
+In **Menu → Mythos**, enter a seed such as *Clockwork* and select
 **Build lorebook**. The configured model receives the seed and a writing
 prompt. This uses the same billing, retry and rate-limit settings as other
 calls. It does not request web search. Generated details may be invented.
@@ -151,14 +156,14 @@ answering counts as assistance on that attempt.
 
 An accepted case keeps its discussion in IndexedDB. The latest completed
 or failed job is also saved per source. Older cached items and offline
-examples have no generated discussion. To try it, select a world in Archive,
+examples have no generated discussion. To try it, select a world in Mythos,
 enable a provider and open **View seminar**. The active question stays in
 place while the next case is prepared.
 
 ## Source analysis
 
 With generation enabled, the active imported source is analyzed while the
-app is open, including in Archive and Atlas. The first verified concept can
+app is open, including in Library and Atlas. The first verified concept can
 start Inquiry immediately. The scan can continue even if no question passes
 review or the question queue fills. Changing sources stops the old scan.
 Return to that source to resume. Bundled sources use their curated concepts.
@@ -211,7 +216,7 @@ make the same error. Inspect the supplied evidence, especially on contested topi
 
 V1 stored saved lore as strings in localStorage, plus settings, prompts and
 economy totals. It did not save pasted study paragraphs. First launch on the
-same origin copies saved lore into Archive, retains all three sample worlds,
+same origin copies saved lore into Mythos, retains all three sample worlds,
 the photosynthesis source and the model preference. No old keys are erased.
 V1's existing OpenRouter key is read only for the original endpoint. New keys
 live in sessionStorage bound to the endpoint. Clear the old key separately
@@ -310,7 +315,7 @@ answers. Manual focus stays on the selected concept.
 **Continue** in Inquiry or Seminar grants a new refill budget. It resumes a
 failed provider step or pending field repair, and changes the application after an exhausted proposal.
 **Start over** discards the pending work. A reload retains the discussion
-but clears the in-memory job. Archive → Inspect local data includes per-concept
+but clears the in-memory job. Settings → Data & diagnostics includes per-concept
 failure summaries and model outcomes under Metrics.
 
 Settings → Model & difficulty defaults to three ready questions, five rounds
@@ -471,7 +476,7 @@ to return to the suspended question. Focus survives a reload.
 Undo skip recovers the last skipped question until you answer or switch
 modes. Undo answer restores the previous concept state, visit count and
 difficulty. After seeing feedback, a retry is assisted. Undo does not reverse
-API charges. Archive → Inspect local data shows local records and exports
+API charges. Settings → Data & diagnostics shows local records and exports
 readable JSON. The endpoint setting and API key are excluded. Exports can
 contain private source text and model replies. They are for inspection,
 with no automatic library import.
@@ -483,11 +488,24 @@ A contrast warning appears below the controls when text or accent against
 paper falls below 4.5 to 1. The editor switches to neutral colors if text becomes hard to read.
 Adjust typography, reading width, spacing, alignment, artwork, motion,
 answer controls and progress marks. System reduced motion takes precedence.
-Shuffle picks a local font per question. Feedback can be direct, varied or
-quiet. Touch targets range from 44 to 60 CSS pixels. Large type and wider
-spacing can make longer questions scroll.
+Use **Type & motion** for the question and decision font, line spacing,
+motion, feedback and answer reveal. The touch setting has a 48px minimum
+for controls, 56px for dock utilities and 72px for the primary answers.
 
-**Save settings** persists the draft locally. Cancel or Escape restores
+Mainframe rotates 16 layout families, 12 SVG generators and eight font
+pairs. Fixed uses the base layout. Selected uses the base and any checked
+families. Set Illustration and fonts separately to stop their rotation.
+Long text and large type favor compact layouts in Procedural mode.
+A new case avoids the last six layouts, four generators, three font pairs
+and 100 full combinations where preferences permit. Fixed selections and
+local font fallbacks can make different combinations look similar.
+
+The current composition and up to 100 recent identifiers live alongside
+the local library in IndexedDB. Existing cases get a composition on first
+display. No additional model calls are used. The artwork is decorative
+and never encodes the answer.
+
+**Save settings** persists the draft locally. Cancel restores
 the saved theme. Reset previews Mainframe. Export saves
 the current draft as a versioned JSON file containing only design tokens.
 Import validates the file and previews it before saving. Fonts use local
@@ -497,6 +515,42 @@ The schema in `js/theme.js` defines each token, allowed values and defaults.
 CSS custom properties control continuous values and root data attributes
 select variants. SVG artwork uses the same palette. Use the inquiry footer
 to open its concept in Atlas, then follow linked concepts to explore.
+
+## AI console and prompt editor
+
+The waveform in the header opens the latest generation. The Seminar button
+opens the current case when it has a transcript. Inspect calls, select a
+stage and expand a request to see its messages, response and timing.
+Edit stage opens its instructions. To change prompts without revealing
+answers, use Settings → Edit prompts. Viewing a live case transcript can
+mark it assisted. Bundled examples have no model transcript.
+
+The editor saves all edited stages together. Restore stage resets the
+selected template in the draft. Keep each double-braced variable once.
+The templates cover generation, review, correction, styles of inquiry,
+source extraction, lorebooks and illustrations. Request schemas, provider
+protocol, validation and application data remain controlled by the app.
+Do not put secrets in instructions. They travel to the selected provider
+and can appear in local logs. Saved edits affect subsequent calls, including
+later steps of an active job. Cached cases and old transcripts stay intact.
+
+## Presentation modules
+
+- `js/deck.js` binds the bottom sheets and settings categories. `deck.css`
+  controls the scrolling reader, stationary dock, sheets and layout variants.
+- `js/display.js` selects and stores presentations and draws seeded SVGs.
+  It does not read answer keys or modify the study schedule.
+
+- `console.css` defines shared surfaces, input states, responsive rules and
+  interaction timing using the theme palette. The optional scanline texture
+  is independent of motion.
+- `js/theme.js` separates interface, question and decision typography.
+  Either reading face can shuffle. Each case retains its selections.
+- `js/art.js` builds the Orbit illustration from a question seed. The
+  moving dial respects Still and system reduced motion.
+- `js/console.js` renders traces, filters stages and binds prompt controls.
+  `js/prompts.js` holds editable templates and substitution logic. Generation
+  identifies each role by its output fields so editing text keeps filtering intact.
 
 ## Comparing prompt revisions
 
@@ -546,3 +600,21 @@ acceleration value absent from the evidence. The judge incorrectly
 attributed that number to the source and returned the opposite verdict
 from the new target. The case was rejected. Shared model errors remain
 possible even when the checks agree. No live OpenRouter trial was run.
+
+
+## How encounters work
+
+Each of the 39 bundled cases has a hand-written scene, two choices and an outcome.
+The underlying claim stays available in classic mode. The right option represents
+that claim and the left represents its alternative, preserving the stored answer
+and review history. Switching modes does not generate a new question.
+
+With encounters on, the writer gets one of nine rotating directions. The blind
+reviewer checks both choices without the intended answer, then the explanation
+step checks the result. These instructions are editable under AI prompts.
+Only one choice may be supported and the other must be ruled out. The checks
+reuse the normal calls for successful cases. A rejected pair falls back to
+reviewing the verified report with **Challenge it** or **Back it**, as do older
+generated cases. If the explanation vetoes the pair, it is regenerated for the
+report alone. Inspect **Option check** in the seminar for details. Model checks
+can still miss misleading choices or unsupported conclusions.

@@ -1,3 +1,4 @@
+import { instruction } from './prompts.js'
 // A cursor counts text units, never concepts. Rebatch the unread suffix freely.
 export function passages(text) {
   const units = []
@@ -167,9 +168,7 @@ export async function analyzeNext(book, ask, size = 3, current = () => true) {
   const source = a.units.slice(index(start), index(start) + end - start).join('\n')
   const previous = book.concepts.slice(-24).map((c) => c.name)
   const { concepts } = await ask(
-    'Extract up to ' +
-      limit +
-      ' distinct atomic ideas across this passage. Cover separate points, including multiple ideas per sentence. For each idea, identify what someone can predict, decide or question from the evidence. Express that as one plain-language rule. Preserve attribution and limits. If only a definition is supported, keep it literal. Never invent applications. Give a specific name, a short verbatim quote, a false belief contradicted by the rule (trap), and conditions or exceptions. Never repeat the rule in trap. For related and prerequisite use exact names from this batch or previous. Use "-" for absent conditions or links. Return an empty list only for material without claims.',
+    instruction('Concept extraction', { limit }),
     { source, previous },
     { concepts: { items: fields, max: limit } },
     0.1,

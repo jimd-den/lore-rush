@@ -1,0 +1,304 @@
+/* Shared instrument surfaces. Theme variables remain the only palette. */
+:root {
+  --tracking: 0.105em;
+  --speed: 180ms;
+}
+[hidden] {
+  display: none !important;
+}
+body,
+dialog {
+  --tint: color-mix(in srgb, var(--accent) 6%, var(--paper));
+  --edge: color-mix(in srgb, var(--accent) 42%, var(--line));
+  --key: color-mix(in srgb, var(--accent) 72%, var(--ink));
+}
+header strong {
+  font: 700 18px system-ui;
+  letter-spacing: -0.04em;
+  gap: 0.6em;
+}
+
+small,
+#hint,
+.systems,
+.tools,
+.caseFormat,
+#programSettings,
+#activity,
+#stats,
+#transcript small,
+.folio,
+#programStatus {
+  font: 500 11px/1.55 var(--mono);
+  letter-spacing: var(--tracking);
+  text-transform: uppercase;
+}
+#uplink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 18vw;
+}
+#uplink svg {
+  color: var(--accent);
+  flex: none;
+}
+#uplink[data-state='paused'] svg {
+  color: var(--sun);
+}
+#uplink span {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#scene .decision {
+  font-family: var(--emphasis);
+  font-weight: 500;
+  color: var(--key);
+  letter-spacing: -0.02em;
+}
+[data-buttons='Outline'] #actions .choice:is(:focus-visible, :active) {
+  background: var(--accent);
+  color: var(--paper);
+}
+footer button {
+  color: var(--muted);
+}
+#progress i {
+  width: 4px;
+  height: 12px;
+  vertical-align: middle;
+}
+[data-markers='Dots'] #progress i {
+  width: 6px;
+  height: 6px;
+}
+#archive > h1,
+#atlas > h1,
+dialog h2 {
+  font: 550 32px/1.2 system-ui;
+  letter-spacing: -0.045em;
+}
+#archive > h1,
+#atlas > h1 {
+  font-size: clamp(36px, 6vw, 62px);
+}
+#archive h2,
+#atlas h2 {
+  font: 550 24px system-ui;
+  letter-spacing: -0.035em;
+}
+#archive article,
+#atlas article,
+dialog details {
+  border-color: var(--line);
+}
+:is(dialog, #archive, #atlas) summary {
+  font: 500 14px/1.5 var(--mono);
+}
+:is(dialog, #archive, #atlas) summary::marker {
+  color: var(--accent);
+}
+input:not([type='checkbox'], [type='range'], [type='color']),
+textarea,
+select {
+  background: var(--tint);
+  min-width: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dialog,
+dialog {
+  border: 1px solid var(--edge);
+  border-top: 3px solid var(--accent);
+  max-height: 94svh;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #030608bd;
+  backdrop-filter: blur(4px);
+}
+#programSettings,
+.tools button,
+#programStatus {
+  color: var(--accent);
+}
+#seminar[open],
+#program {
+  width: min(95%, 700px);
+  max-height: 94svh;
+}
+#seminar[open] {
+  height: 90svh;
+}
+#seminar h2:before,
+#config > h2:before {
+  display: block;
+  color: var(--accent);
+  font: 11px/2 var(--mono);
+  letter-spacing: var(--tracking);
+  content: 'AI  /  TELEMETRY';
+}
+#config > h2:before {
+  content: 'SYS  /  CONFIGURATION';
+}
+#config > h2 {
+  margin: 0;
+}
+#seminar .row button,
+#program button,
+#inspect {
+  font: 13px var(--mono);
+}
+#activity,
+#stats {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+  max-height: 10svh;
+  overflow: auto;
+  margin-block: 8px;
+}
+#stats {
+  flex: 1;
+  min-width: 0;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.tools select {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  padding: 6px;
+  font: 13px var(--mono);
+}
+#transcript {
+  border-top: 1px solid var(--edge);
+  min-height: 92px;
+  flex: 1;
+  scrollbar-color: var(--edge) transparent;
+}
+#transcript article {
+  padding: 16px 10px 16px 16px;
+  border-left: 1px solid var(--edge);
+  font-size: 15px;
+}
+#transcript article small:before {
+  content: '◆';
+  margin-left: -21px;
+  margin-right: 14px;
+}
+#transcript article:last-child {
+  background: var(--tint);
+}
+#transcript details {
+  padding: 8px;
+}
+#program h2 {
+  margin: 0;
+}
+#instructions {
+  height: 34svh;
+  line-height: 1.6;
+  font-family: var(--mono);
+  resize: vertical;
+}
+#program p {
+  font-size: 14px;
+}
+#status:not(:empty) {
+  background: var(--tint);
+  color: var(--ink);
+  font: 13px/1.5 var(--mono);
+  padding: 6px;
+}
+[data-texture='Scanlines'] body:after,
+[data-texture='Scanlines'] dialog:after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, var(--ink) 3px 4px);
+  opacity: 0.045;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion='Subtle'] .orbit {
+    animation: revolve 60s linear infinite;
+  }
+  [data-motion='Subtle'] #uplink[data-state='busy'] svg {
+    animation: transmit 0.8s ease-in-out alternate infinite;
+  }
+  [data-motion='Subtle'] button {
+    transition:
+      transform var(--speed),
+      background-color var(--speed),
+      color var(--speed);
+  }
+  [data-motion='Subtle'] button:active {
+    transform: scale(0.966);
+  }
+  [data-motion='Subtle'] .planet {
+    transition: rotate 0.45s ease;
+  }
+  [data-motion='Subtle'] #inquiry:has(#true:is(:active, :focus-visible)) .planet {
+    rotate: 6deg;
+  }
+  [data-motion='Subtle'] #inquiry:has(#false:is(:active, :focus-visible)) .planet {
+    rotate: -6deg;
+  }
+  [data-motion='Subtle'] dialog[open] {
+    animation: resolve 0.2s ease-out;
+  }
+  @keyframes revolve {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes transmit {
+    to {
+      transform: scaleY(0.42);
+      opacity: 0.65;
+    }
+  }
+}
+@media (max-width: 820px) {
+  #uplink span {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  #seminar[open],
+  #program {
+    padding: 14px;
+  }
+  #seminar h2 {
+    font-size: 24px;
+  }
+  #transcript article {
+    font-size: 14px;
+  }
+}
+@media (max-width: 370px) {
+  header strong {
+    display: none;
+  }
+}
+@media (max-height: 560px) {
+  #seminar[open] {
+    display: block;
+    overflow: auto;
+  }
+  #transcript {
+    overflow: visible;
+  }
+}

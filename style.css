@@ -25,7 +25,6 @@ dialog {
   overflow-wrap: anywhere;
 }
 header,
-nav,
 strong,
 footer,
 .row {
@@ -33,11 +32,6 @@ footer,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-header {
-  height: 84px;
-  margin: 0 4vw;
-  border-bottom: 1px solid var(--line);
 }
 strong {
   font: 700 19px var(--mono);
@@ -58,14 +52,6 @@ small,
 .accent {
   color: var(--accent);
 }
-nav {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  gap: 32px;
-  color: var(--muted);
-  font-size: 14px;
-}
 [aria-current='true'] {
   color: var(--ink);
   box-shadow: 0 2px var(--accent);
@@ -77,18 +63,6 @@ section {
   width: min(91%, var(--width));
   margin: auto;
   padding-bottom: 50px;
-}
-#inquiry:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  text-align: center;
-  min-height: calc(100svh - 84px);
-  padding: 0;
-  touch-action: pan-y;
-}
-#scene {
-  margin: auto 0;
-  padding: calc(20px * var(--space)) 0;
 }
 .art {
   width: 100%;
@@ -122,10 +96,6 @@ h3 {
   color: var(--muted);
   letter-spacing: 0.07em;
 }
-#actions {
-  width: min(100%, 520px);
-  margin: 0 auto calc(4svh * var(--space));
-}
 .choice,
 .solid {
   border: 1px solid var(--ink);
@@ -150,12 +120,6 @@ h3 {
 }
 kbd {
   font: 20px system-ui;
-}
-footer {
-  border-top: 1px solid var(--line);
-  min-height: 70px;
-  color: var(--muted);
-  letter-spacing: 0.06em;
 }
 i {
   display: inline-block;
@@ -237,32 +201,12 @@ meter {
   width: 100%;
 }
 @media (max-width: 640px) {
-  header {
-    height: 66px;
-    gap: 3px;
-  }
   strong {
     font-size: 20px;
     gap: 4px;
   }
   strong svg {
     width: 22px;
-  }
-  nav {
-    position: static;
-    transform: none;
-    gap: 5px;
-    font-size: 13px;
-  }
-  #inquiry:not([hidden]) {
-    min-height: calc(100svh - 66px);
-  }
-  footer {
-    font-size: 10px;
-    min-height: 54px;
-  }
-  #actions {
-    margin-bottom: calc(2.5svh * var(--space));
   }
   .choice {
     padding: 15px;
@@ -380,16 +324,12 @@ article .evidence {
 input {
   accent-color: var(--accent);
 }
-header strong svg {
-  color: var(--accent);
-}
 header button,
 footer button,
 #hint {
   min-height: 44px;
 }
 header strong,
-nav button,
 #skip,
 #sources button {
   white-space: nowrap;
@@ -441,25 +381,11 @@ summary {
   white-space: nowrap;
   max-width: 54%;
 }
-#scene h1 {
-  max-width: 32ch;
-}
 .folio {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 14px;
-}
-.folio:before,
-.folio:after {
-  content: '';
-  width: clamp(18px, 5vw, 56px);
-  height: 1px;
-  background: currentColor;
-  opacity: 0.5;
-}
-#actions .row {
-  gap: clamp(12px, 2vw, 22px);
 }
 .choice {
   padding-block: 14px;
@@ -472,10 +398,6 @@ summary {
 }
 #next {
   min-width: 50%;
-}
-#scene h3 {
-  max-width: 38ch;
-  margin: 1em auto;
 }
 #scene p {
   font-size: calc(21px * var(--scale));
@@ -617,23 +539,14 @@ summary {
   font-size: 14px;
 }
 @media (max-width: 640px) {
-  #scene h1 {
-    font-size: calc(clamp(24px, 6.9vw, 34px) * var(--scale));
-  }
   #scene p {
     font-size: calc(19px * var(--scale));
-  }
-  #scene {
-    padding-block: calc(14px * var(--space));
   }
   .art {
     height: calc(min(24svh, 46vw) * var(--size));
   }
   .choice {
     font-size: 22px;
-  }
-  footer {
-    gap: 6px;
   }
   #progress {
     max-width: 46%;
@@ -648,12 +561,6 @@ summary {
 @media (max-width: 365px) {
   strong svg {
     display: none;
-  }
-  nav {
-    gap: 1px;
-  }
-  header strong {
-    font-size: 18px;
   }
 }
 @media (max-height: 580px) {
@@ -708,7 +615,6 @@ summary {
 
 button,
 summary,
-nav button,
 footer button,
 #hint,
 header button,
@@ -734,23 +640,12 @@ button:active {
   opacity: 0.76;
 }
 
-nav,
 footer button,
 .practice,
 #mode button,
 #records button,
 #sources button {
   font: 13px/1.4 var(--mono);
-}
-nav button {
-  padding-inline: 10px;
-}
-nav [aria-current='true'] {
-  color: var(--accent);
-}
-nav [aria-current='true']::before {
-  content: '› ';
-  font-weight: bold;
 }
 #settings {
   display: grid;
@@ -762,29 +657,12 @@ nav [aria-current='true']::before {
 #scene :is(h1, h3, p) {
   font-family: var(--face, var(--serif));
 }
-#scene h1 {
-  letter-spacing: -0.035em;
-  font-weight: 450;
-  font-size: calc(clamp(24px, 3.05vw, 40px) * var(--scale));
-}
-#scene .folio {
-  font-size: 11px;
-}
-#actions .choice {
-  min-height: calc(var(--touch) + 18px);
-  font: 500 21px system-ui;
-  border-color: var(--accent);
-  color: var(--accent);
-}
 #actions .choice:hover,
 [data-buttons='Solid'] #actions .choice,
 .solid {
   color: var(--paper);
   background: var(--accent);
   border-color: var(--accent);
-}
-#actions kbd {
-  font: 18px var(--mono);
 }
 #mode {
   border-bottom: 1px solid var(--line);
@@ -852,52 +730,15 @@ summary::marker {
   padding-inline: 6px;
 }
 @media (max-width: 640px) {
-  header {
-    margin-inline: 3vw;
-  }
-  header strong span {
-    display: none;
-  }
-  header strong svg {
-    display: block;
-    width: 29px;
-  }
-  nav {
-    gap: 0;
-    font-size: 12px;
-  }
-  nav button {
-    padding-inline: 6px;
-  }
   footer button {
     font-size: 11px;
     padding-inline: 1px;
-  }
-  #scene h1 {
-    font-size: calc(clamp(22px, 6.3vw, 32px) * var(--scale));
-  }
-  #actions .choice {
-    min-height: calc(var(--touch) + 14px);
-  }
-  #actions {
-    margin-bottom: 16px;
-  }
-  #scene .folio {
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    gap: 7px;
-  }
-  footer {
-    padding-bottom: env(safe-area-inset-bottom);
   }
   #tokens {
     gap: 6px;
   }
   #tokens select {
     padding-inline: 2px;
-  }
-  #actions .solid {
-    padding-inline: 12px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -979,15 +820,4 @@ summary::marker {
   color: var(--paper);
   background: var(--accent);
   min-width: 12rem;
-}
-#scene.longCase h1 {
-  font-size: calc(clamp(19px, 4.9vw, 28px) * var(--scale));
-  line-height: 1.42;
-  max-width: 52ch;
-  text-align: start;
-  text-wrap: pretty;
-  white-space: pre-line;
-}
-#scene.longCase .art {
-  height: calc(12svh * var(--size));
 }

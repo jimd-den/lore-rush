@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />
   <title>Lore Rush</title>
-  <link rel="stylesheet" href="style.css?v=20261216-15" />
+  <link rel="stylesheet" href="style.css?v=20261216-17" />
+  <link rel="stylesheet" href="console.css?v=17" />
+  <link rel="stylesheet" href="deck.css?v=17"/>
   <header>
     <strong aria-label="Lore Rush"
       ><svg width="34" height="34" viewBox="-18 -18 36 36" fill="none" stroke="currentColor">
@@ -10,35 +12,37 @@
         <path d="M0 -18Q0 0 17 0Q0 0 0 18Q0 0 -17 0Q0 0 0 -18" fill="currentColor" /></svg
       ><span>Lore Rush</span></strong
     >
-    <nav><button>Inquiry</button><button>Archive</button><button>Atlas</button></nav>
-    <button id="settings" aria-label="Settings">
+
+    <div class="row systems"><button id="uplink" aria-haspopup="dialog" title="AI activity" aria-label="AI activity and seminar"><svg viewBox="0 0 28 20" width="25" aria-hidden="true" stroke="currentColor" stroke-width="2"><path d="M2 8v4M8 4v12M14 1v18M20 5v10M26 8v4"/></svg><span>AI console</span></button>
+    <button id="topMenu" aria-label="Open menu" aria-haspopup="dialog">
       <svg width="24" height="24" stroke="currentColor" fill="none">
-        <path d="M2 7h20M2 17h20" />
-        <g fill="var(--paper)">
-          <circle cx="8" cy="7" r="3" />
-          <circle cx="16" cy="17" r="3" />
-        </g>
+        <path d="M2 5h20M2 12h20M2 19h20" />
       </svg>
     </button>
+    </div>
   </header>
   <main>
     <div id="limits" role="status"><div id="analysisLimit"></div><div id="inquiryLimit"></div></div>
     <section id="inquiry">
-      <div id="mode" hidden class="row"></div><div id="scene" aria-live="polite"></div>
-      <div id="actions"></div>
+      <div id="viewport" tabindex="0" aria-label="Inquiry and feedback"><div id="mode" hidden class="row"></div><div id="scene" aria-live="polite"></div>
+
       <div class="analysis" id="inquiryAnalysis"></div>
       <div role="status" id="status"></div>
-      <footer><button id="progress" title="Open concept in Atlas"></button><button id="discuss" aria-haspopup="dialog">◇ Seminar</button><button id="skip">Skip ↗</button></footer>
+      </div>
+      <div id="dock"><div id="actions"></div>
+      <footer><button id="progress" title="Open concept in Atlas"></button><button id="discuss" aria-haspopup="dialog">Seminar</button><button id="menu" aria-haspopup="dialog">Menu</button><button id="skip">Skip ↗</button></footer></div>
     </section>
+    <dialog id="workspace" aria-labelledby="workspaceTitle">
+      <div class="row bar"><button id="toMenu">← Menu</button><small id="workspaceTitle"></small><button id="resume">Close ×</button></div>
     <section hidden id="archive">
-      <small>02 &nbsp; / &nbsp; Sources &amp; worlds</small><h1>Archive</h1>
+      <h1 id="archiveTitle">Library</h1>
       <div class="analysis" id="archiveAnalysis"></div>
       <details id="records"><summary>Inspect local data</summary>
       <p>Includes saved answers and future cases. Cases and seminar logs reveal answers. Viewing them marks pending questions as assisted. Whole library does this across all sources. Exports may contain private study material.</p>
       <select id="dataset" aria-label="Saved data"></select><pre id="raw" tabindex="0"></pre><button id="download">Export readable JSON ↓</button></details>
       <div id="sources"></div>
       <form id="add">
-        <h2>Add a source</h2>
+
         <input required name="title" placeholder="Title" aria-label="Title" /><textarea
           required
           name="body"
@@ -48,7 +52,7 @@
         <label>Or import a text file <input type="file" accept=".txt,.md" /></label>
         <button class="solid">Save & study</button>
       </form>
-      <h2>Mythos</h2>
+      <div id="mythos">
       <p>Combine worlds for generated inquiries. Leave all unchecked for everyday settings.</p>
       <form id="seedForm">
         <label>Start with one word<input id="seed" placeholder="Clockwork" required maxlength="120" /></label>
@@ -60,7 +64,7 @@
         <summary>Create a world or paste raw lore</summary>
         <form id="world"></form>
       </details>
-      <div id="worlds"></div>
+      <div id="worlds"></div></div>
     </section>
     <section hidden id="atlas">
       <small>03 &nbsp; / &nbsp; Concept map</small><h1>Atlas</h1>
@@ -68,16 +72,23 @@
       <div class="filters"><input type="search" id="search" aria-label="Search concepts" placeholder="Search concepts" /><select id="filter" aria-label="Filter concepts"><option>All</option><option>Unexplored</option><option>Due</option><option>Missed</option></select></div>
       <div id="map"></div>
     </section>
+    </dialog>
   </main>
-  <dialog aria-label="Settings">
+  <dialog id="center" aria-labelledby="centerTitle">
+    <div class="row"><h2 id="centerTitle">Control center</h2><button id="dismissMenu">Close ×</button></div>
+    <div class="tiles" id="options"></div>
+    <button class="solid" id="resumeMenu">Resume inquiry ↑</button>
+  </dialog>
+  <dialog id="preferences" aria-label="Settings">
     <form id="config">
       <h2>Settings</h2>
       <p id="problem" class="accent"></p>
+      <button id="programSettings" type="button">AI console &nbsp; / &nbsp; Edit prompts ↗</button>
       <details id="appearance">
         <summary>Appearance &amp; themes</summary>
-        <div id="sample" aria-hidden="true"><small>✦ &nbsp; Lunar physics</small><div>What falls first?</div><span>← False</span><span>True →</span></div>
+        <div id="sample" aria-hidden="true"><small>✦ &nbsp; Lunar physics</small><div>What falls first?</div><span>← Call a tie</span><span>Hammer first →</span></div>
         <label>Palette<select name="palette"></select></label>
-        <div id="tokens"></div>
+        <div id="tokens"></div><fieldset id="layouts" hidden><legend>Include with base layout</legend></fieldset>
         <p id="themeMessage" role="status"></p>
         <div class="row">
           <button type="button" id="restore">Reset</button>
@@ -86,7 +97,7 @@
           <input hidden type="file" id="themeFile" accept=".json" />
         </div>
       </details>
-      <label><input type="checkbox" name="vibrate" /> Haptic feedback</label>
+      <details id="typePanel"><summary>Type &amp; motion</summary><div id="typeTokens"></div></details>
       <details id="flavors">
         <summary>Question &amp; answer styles</summary>
         <p>Explanations start from scratch. Choose ELI5 for a longer everyday example or Caveman for tiny, concrete steps. Active instructions go to your model. Current and bundled cases stay unchanged.</p>
@@ -94,7 +105,7 @@
         <p>These are writing preferences. Longer clues are welcome when the evidence needs room.</p>
         <div id="styleFields"></div>
       </details>
-      <details><summary>Controls</summary><p>Swipe left for false or right for true. Swipe up after feedback to continue. Use ← or F, → or T, ↑ or Enter, H for a hint, S to skip and M for the case seminar.</p></details>
+      <details><summary>Controls</summary><label><input type="checkbox" name="classic" /> Classic True / False</label><label><input type="checkbox" name="vibrate" /> Haptic feedback</label><p>Swipe toward either choice. Swipe up after feedback to continue. Use ← or F, → or T, ↑ or Enter, H for a hint, S to skip and M for the case seminar.</p></details>
       <details id="advanced">
         <summary>Model & difficulty</summary>
         <p>
@@ -140,7 +151,7 @@
         /></label>
         <label>Target accuracy (%)<input name="target" type="number" min="50" max="99" required /></label>
       </details>
-      <div class="savebar"><button class="solid">Save settings</button> <button type="button" id="close">Cancel</button></div>
+      <button id="diagnostics" type="button">Data &amp; diagnostics</button><div class="savebar"><button class="solid">Save settings</button> <button type="button" id="close">Cancel</button></div>
     </form>
   </dialog>
   <dialog id="seminar" aria-labelledby="seminarTitle">
@@ -148,32 +159,48 @@
     <div class="row"><button id="currentCase">This inquiry</button><button id="latestCase">Latest generation</button></div>
     <p id="activity" role="status"></p>
     <button class="solid" id="retryStep" hidden>Continue</button>
-    <div id="telemetry" hidden><span id="stats"></span><button id="inspect" aria-pressed="false">Inspect calls</button></div>
+    <div id="stages" aria-label="Generation stages"></div><div id="telemetry" hidden><span id="stats"></span><button id="inspect" aria-pressed="false">Inspect calls</button></div>
+    <div class="tools"><button id="editPrompts">Edit prompts</button><select id="stageFilter" hidden aria-label="Filter model calls by stage"></select><button id="editStage" hidden>Edit stage</button></div>
     <div id="transcript"></div>
+  </dialog>
+  <dialog id="program" aria-labelledby="programTitle">
+    <small>AI console &nbsp; / &nbsp; Instructions</small>
+    <div class="row"><h2 id="programTitle">Prompt editor</h2><button id="cancelProgram">Cancel ×</button></div>
+    <select id="role" aria-label="Prompt stage"></select>
+    <small id="variables"></small>
+    <textarea id="instructions" aria-label="Instructions" spellcheck="false"></textarea>
+    <p>Keep variables in double braces. Changes apply to future calls, including continued jobs. Output fields and validation stay fixed.</p>
+    <p id="programStatus" role="status"></p>
+    <div class="row"><button id="restorePrompt">Restore stage</button><button class="solid" id="saveProgram">Save prompts</button></div>
   </dialog>
   <script type="importmap">
       { "imports": {
-        "./js/art.js": "./js/art.js?v=20261216-15",
-        "./js/demo.js": "./js/demo.js?v=20261216-15",
-        "./js/compiler.js": "./js/compiler.js?v=20261216-15",
-        "./js/free.js": "./js/free.js?v=20261216-15",
-        "./js/engine.js": "./js/engine.js?v=20261216-15",
-        "./js/reasoning.js": "./js/reasoning.js?v=20261216-15",
-        "./js/lore.js": "./js/lore.js?v=20261216-15",
-        "./js/learner.js": "./js/learner.js?v=20261216-15",
-        "./js/main.js": "./js/main.js?v=20261216-15",
-        "./js/report.js": "./js/report.js?v=20261216-15",
-        "./js/revisits.js": "./js/revisits.js?v=20261216-15",
-        "./js/starter.js": "./js/starter.js?v=20261216-15",
-        "./js/storage.js": "./js/storage.js?v=20261216-15",
-        "./js/styles.js": "./js/styles.js?v=20261216-15",
-        "./js/theme.js": "./js/theme.js?v=20261216-15",
-        "./js/provider.js": "./js/provider.js?v=20261216-15",
-        "./js/seminar.js": "./js/seminar.js?v=20261216-15",
-        "./js/illustrations.js": "./js/illustrations.js?v=20261216-15",
-        "./js/lore-editor.js": "./js/lore-editor.js?v=20261216-15",
-        "./js/ui.js": "./js/ui.js?v=20261216-15"
+        "./js/encounters.js":"./js/encounters.js?v=17",
+        "./js/display.js":"./js/display.js?v=17",
+        "./js/deck.js":"./js/deck.js?v=17",
+        "./js/prompts.js": "./js/prompts.js?v=17",
+        "./js/console.js": "./js/console.js?v=17",
+        "./js/art.js": "./js/art.js?v=20261216-17",
+        "./js/demo.js": "./js/demo.js?v=20261216-17",
+        "./js/compiler.js": "./js/compiler.js?v=20261216-17",
+        "./js/free.js": "./js/free.js?v=20261216-17",
+        "./js/engine.js": "./js/engine.js?v=20261216-17",
+        "./js/reasoning.js": "./js/reasoning.js?v=20261216-17",
+        "./js/lore.js": "./js/lore.js?v=20261216-17",
+        "./js/learner.js": "./js/learner.js?v=20261216-17",
+        "./js/main.js": "./js/main.js?v=20261216-17",
+        "./js/report.js": "./js/report.js?v=20261216-17",
+        "./js/revisits.js": "./js/revisits.js?v=20261216-17",
+        "./js/starter.js": "./js/starter.js?v=20261216-17",
+        "./js/storage.js": "./js/storage.js?v=20261216-17",
+        "./js/styles.js": "./js/styles.js?v=20261216-17",
+        "./js/theme.js": "./js/theme.js?v=20261216-17",
+        "./js/provider.js": "./js/provider.js?v=20261216-17",
+        "./js/seminar.js": "./js/seminar.js?v=20261216-17",
+        "./js/illustrations.js": "./js/illustrations.js?v=20261216-17",
+        "./js/lore-editor.js": "./js/lore-editor.js?v=20261216-17",
+        "./js/ui.js": "./js/ui.js?v=20261216-17"
       } }
     </script>
-    <script type="module" src="js/main.js?v=20261216-15"></script>
+    <script type="module" src="js/main.js?v=20261216-17"></script>
 </html>

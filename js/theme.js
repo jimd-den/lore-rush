@@ -1,5 +1,11 @@
+import { families, generators, applyDisplay } from './display.js'
 // Only these values can cross the theme file boundary.
 const palettes = {
+  Nostromo: ['#08120f', '#ebfff0', '#7bf590', '#f4ce75'],
+  Voyager: ['#081623', '#eff7ff', '#78ddff', '#ff9c48'],
+  Obsidian: ['#090909', '#fafafa', '#cccccc', '#fefefe'],
+  Occult: ['#19151c', '#fff6e3', '#e8c080', '#cb9aff'],
+  Paper: ['#f8f5ec', '#24241e', '#923723', '#d25b3b'],
   Mainframe: ['#0a1011', '#edf6f2', '#70ffcf', '#ffb668'],
   Plasma: ['#140e20', '#fff5ff', '#e6a5ff', '#ff815c'],
   Amber: ['#16120c', '#fff1d9', '#ffbf57', '#fff7ab'],
@@ -24,7 +30,10 @@ const schema = {
   accent: ['Accent'],
   sun: ['Sun'],
   type: ['Typeface', [...Object.keys(fonts), 'Shuffle']],
-  art: ['Illustration', ['Landscape', 'Orrery', 'Signal', 'Hidden']],
+  interface: ['Interface type', ['Terminal', 'Modern', 'Slab', 'Rounded']],
+  emphasis: ['Decision type', ['Match', ...Object.keys(fonts), 'Shuffle']],
+  texture: ['Screen', ['Clear', 'Scanlines']],
+  art: ['Illustration', ['Landscape', ...generators, 'Orrery', 'Rotate', 'Hidden']],
   align: ['Text alignment', ['Center', 'Left']],
   buttons: ['Answer buttons', ['Outline', 'Solid', 'Minimal']],
   motion: ['Motion', ['Subtle', 'Still']],
@@ -37,21 +46,62 @@ const schema = {
   space: ['Spacing', 65, 140, 100],
   size: ['Artwork size', 50, 135, 100],
   radius: ['Corner radius', 0, 40, 6],
+  layout: ['Composition', ['Procedural', 'Selected', 'Fixed']],
+  family: ['Base layout', families],
+  variation: ['Variation', ['Full', 'Calm']],
+  ornaments: ['Ornaments', ['On', 'Off']],
+  complexity: ['Line density', 50, 135, 100],
+  speed: ['Motion duration', 50, 175, 100],
+  ambient: ['Ambient motion', ['On', 'Off']],
+  edge: ['Border contrast', 40, 160, 100],
+  reveal: ['Answer reveal', ['Rotate', 'stamp', 'line', 'beam', 'plain']],
 }
 export function defaults(palette) {
   const values = palettes[palette] ?? palettes.Ivory
   const tokens = Object.fromEntries(
     Object.entries(schema).map(([k, [, options, , initial]], i) => [k, initial ?? options?.[0] ?? values[i]]),
   )
+  tokens.families = []
+  if (palette === 'Occult') Object.assign(tokens, { type: 'Classical', art: 'Geometry' })
+  if (palette === 'Voyager') Object.assign(tokens, { type: 'Modern', art: 'Radar' })
+  if (palette === 'Nostromo') Object.assign(tokens, { type: 'Terminal', art: 'Signal', texture: 'Scanlines' })
+  if (palette === 'Plasma') Object.assign(tokens, { type: 'Rounded', art: 'Lissajous' })
+  if (palette === 'Obsidian') Object.assign(tokens, { type: 'Modern', art: 'Hidden' })
+  if (palette === 'Amber') Object.assign(tokens, { type: 'Terminal', art: 'Interference' })
   if (palette === 'Mainframe')
-    Object.assign(tokens, { type: 'Modern', art: 'Signal', radius: 3, feedback: 'Varied' })
+    Object.assign(tokens, {
+      type: 'Shuffle',
+      emphasis: 'Shuffle',
+      art: 'Rotate',
+      radius: 2,
+      feedback: 'Varied',
+    })
   return tokens
 }
 export function parseTheme(file) {
   if (file?.version !== 1) throw Error('Expected a Lore Rush theme, version 1.')
   const result = {}
   for (const [key, [label, options, max]] of Object.entries(schema)) {
-    const v = file.tokens?.[key] ?? (['touch', 'feedback'].includes(key) ? defaults('Ivory')[key] : undefined)
+    const v =
+      file.tokens?.[key] ??
+      ([
+        'touch',
+        'feedback',
+        'interface',
+        'emphasis',
+        'texture',
+        'layout',
+        'family',
+        'variation',
+        'ornaments',
+        'complexity',
+        'speed',
+        'ambient',
+        'edge',
+        'reveal',
+      ].includes(key)
+        ? defaults('Ivory')[key]
+        : undefined)
     const ok =
       options === undefined
         ? typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
@@ -61,6 +111,10 @@ export function parseTheme(file) {
     if (!ok) throw Error('Invalid theme field · ' + label)
     result[key] = v
   }
+  const list = file.tokens?.families ?? []
+  if (!Array.isArray(list) || list.length > families.length || !list.every((v) => families.includes(v)))
+    throw Error('Invalid layout selection')
+  result.families = [...new Set(list)]
   return result
 }
 function luminance(hex) {
@@ -84,7 +138,12 @@ export function bindTheme(data, palette) {
     }
     for (const key of ['size', 'scale', 'leading', 'space']) root.style.setProperty('--' + key, t[key] / 100)
     for (const key of ['width', 'radius', 'touch']) root.style.setProperty('--' + key, t[key] + 'px')
-    for (const key of ['motion', 'buttons', 'art', 'markers', 'align']) root.dataset[key] = t[key]
+    for (const key of ['motion', 'buttons', 'art', 'markers', 'align', 'texture']) root.dataset[key] = t[key]
+    root.dataset.ambient = t.ambient
+    root.style.setProperty('--speed', t.speed * 1.8 + 'ms')
+    root.style.setProperty('--period', t.speed * 0.12 + 's')
+    root.style.setProperty('--borderMix', t.edge * 0.42 + '%')
+    root.style.setProperty('--mono', fonts[t.interface])
     root.style.setProperty('--serif', fonts[t.type] ?? fonts.Modern)
     const brightness = [t.paper, t.ink].map((v) => luminance(v) + 0.05)
     root.dataset.contrast = Math.max(...brightness) / Math.min(...brightness) < 4.5 ? 'low' : 'normal'
@@ -113,6 +172,9 @@ export function bindTheme(data, palette) {
         input.previousSibling.textContent =
           draft[key] + (['radius', 'width', 'touch'].includes(key) ? 'px' : '%')
     }
+    el('layouts').hidden = t.layout !== 'Selected'
+    for (const check of el('layouts').querySelectorAll('input'))
+      check.checked = draft.families.includes(check.value)
     preview()
   }
   for (const [key, [name, values, max]] of Object.entries(schema)) {
@@ -127,15 +189,42 @@ export function bindTheme(data, palette) {
     input.id = 'theme-' + key
     controls[key] = input
     label.append(input)
-    el('tokens').append(label)
+    el(
+      [
+        'type',
+        'interface',
+        'emphasis',
+        'scale',
+        'leading',
+        'motion',
+        'ambient',
+        'speed',
+        'reveal',
+        'feedback',
+      ].includes(key)
+        ? 'typeTokens'
+        : 'tokens',
+    ).append(label)
     input.oninput = () => {
       if (colors.includes(key)) palette.value = 'Custom'
       display({ ...draft, [key]: input.type === 'range' ? input.valueAsNumber : input.value })
     }
   }
+  for (const family of families) {
+    const label = document.createElement('label'),
+      check = document.createElement('input')
+    check.type = 'checkbox'
+    check.value = family
+    check.onchange = () => {
+      draft.families = [...el('layouts').querySelectorAll(':checked')].map((c) => c.value)
+    }
+    label.append(check, family)
+    el('layouts').append(label)
+  }
   palette.onchange = () => {
     const t = defaults(palette.value)
-    if (palette.value !== 'Custom') for (const key of colors) draft[key] = t[key]
+    if (palette.value !== 'Custom')
+      Object.assign(draft, { ...t, touch: draft.touch, scale: draft.scale, motion: draft.motion })
     display(draft)
   }
   el('restore').onclick = () => {
@@ -167,20 +256,10 @@ export function bindTheme(data, palette) {
       el('themeMessage').textContent = e instanceof SyntaxError ? 'Choose a JSON theme file.' : e.message
     }
   }
-  let lastFace
   return {
     question(q) {
       const t = stored()
-      if (t.type === 'Shuffle' && q) {
-        const available = Object.keys(fonts).filter((k) => k !== lastFace)
-        q.face ??= available[Math.floor(Math.random() * available.length)]
-        lastFace = q.face
-      }
-      el('scene').style.setProperty(
-        '--face',
-        t.type === 'Shuffle' ? (fonts[q?.face] ?? fonts.Modern) : 'var(--serif)',
-      )
-      return t.feedback
+      return { feedback: t.feedback, draw: q ? applyDisplay(data, q, t, fonts) : () => '' }
     },
     open: () => display(stored()),
     revert,

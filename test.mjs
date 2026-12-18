@@ -1934,3 +1934,167 @@ test('thin evidence with linked facts uses flexible framing and avoids copying e
     /stop after brief/,
   )
 })
+
+import { templates, validatePrompt, configurePrompts, instruction } from './js/prompts.js'
+import { stageFor } from './js/console.js'
+import { planet } from './js/art.js'
+test('editable instructions preserve slots and stage identity and support restoration', () => {
+  for (const [k, t] of Object.entries(templates)) validatePrompt(k, t)
+  assert.throws(() => validatePrompt('Writer', 'Omit the target'))
+  assert.throws(() => validatePrompt('Proctor', ' '))
+  try {
+    configurePrompts({ Writer: 'Rewrite ' + templates.Writer })
+    assert.match(instruction('Writer', { truth: 'TRUE' }), /^Rewrite .*a TRUE conclusion/s)
+    assert.equal(stageFor({ use: 'string', scene: 'string' }), 'Writer')
+    assert.equal(stageFor({ scene: 'string' }), 'Scene repair')
+    assert.equal(stageFor({ challenge: 'string', verdict: [] }), 'Proctor')
+  } finally {
+    configurePrompts()
+  }
+  assert.match(instruction('Writer'), /^How do people/)
+})
+test('old display files migrate and orbital art is deterministic', () => {
+  const { interface: face, emphasis, texture, ...old } = defaults('Ivory')
+  assert.deepEqual(parseTheme({ version: 1, tokens: old }), defaults('Ivory'))
+  assert.equal(planet(6), planet(6))
+  assert.notEqual(planet(6), planet(9))
+  assert.doesNotMatch(planet(6), /NaN|undefined/)
+})
+
+import { composeDisplay, families, generators, instrument } from './js/display.js'
+test('1000 compositions respect layout, art, face and whole-display spacing', () => {
+  const history = [],
+    theme = defaults('Mainframe')
+  for (let i = 0; i < 1000; i++) {
+    const text = i % 5 ? 'Case ' + i : 'Long '.repeat(100)
+    const d = composeDisplay(text, history, theme)
+    assert.deepEqual(composeDisplay(text, history, theme), d)
+    for (const [field, count] of [
+      ['family', 6],
+      ['art', 4],
+      ['pair', 3],
+      ['key', 100],
+    ]) {
+      assert.ok(!history.slice(-count).some((p) => p[field] === d[field]), field + ' at ' + i)
+    }
+    history.push(d)
+  }
+  assert.equal(new Set(history.map((v) => v.family)).size, families.length)
+  assert.equal(new Set(history.map((v) => v.art)).size, generators.length)
+})
+test('every graphic is stable, finite and independent of model calls', () => {
+  for (const art of generators) {
+    const d = { art, seed: 4294967294 }
+    const svg = instrument(d)
+    assert.equal(instrument(d), svg)
+    assert.doesNotMatch(svg, /NaN|undefined|Infinity|<script|https?:/)
+    assert.match(svg, /^<svg/)
+  }
+})
+test('fixed and selected layouts honor preferences and migrate original themes', () => {
+  const theme = { ...defaults('Mainframe'), layout: 'Selected', families: ['Blueprint'] }
+  const history = []
+  for (let i = 0; i < 20; i++) {
+    const d = composeDisplay('same', history, theme)
+    assert.equal(d.family, i % 2 ? 'Blueprint' : 'Observatory')
+    history.push(d)
+  }
+  assert.equal(
+    composeDisplay('new', history, { ...theme, layout: 'Fixed', family: 'Artifact' }).family,
+    'Artifact',
+  )
+  assert.deepEqual(parseTheme({ version: 1, tokens: theme }), theme)
+  assert.throws(() => parseTheme({ version: 1, tokens: { ...theme, families: ['invalid'] } }))
+  const {
+    layout,
+    families: ignored,
+    edge,
+    ambient,
+    speed,
+    complexity,
+    reveal,
+    variation,
+    ornaments,
+    family,
+    ...legacy
+  } = defaults('Ivory')
+  assert.deepEqual(parseTheme({ version: 1, tokens: legacy }), defaults('Ivory'))
+})
+
+test('single-family display preferences never exhaust the layout pool', () => {
+  for (const layout of ['Fixed', 'Selected']) {
+    const history = []
+    for (let i = 0; i < 12; i++) {
+      const d = composeDisplay('q', history, { ...defaults('Mainframe'), layout, family: 'Minimal' })
+      assert.equal(d.family, 'Minimal')
+      history.push(d)
+    }
+  }
+})
+
+import { verifiedEncounter, encounterBrief, encounterFor } from './js/encounters.js'
+const pairDraft = { ...example, left: 'Simultaneous', right: 'Atlas first' }
+const pairReview = {
+  ...verdict,
+  leftFit: 'SUPPORT',
+  rightFit: 'REJECT',
+  outcome: 'The loads arrive together.',
+}
+test('all 39 offline encounters retain distinct scenes and actions', () => {
+  const pool = initial({ getItem: () => null }).books.flatMap((b) => b.pool)
+  assert.equal(new Set(pool.map((q) => q.encounter.scene)).size, 39)
+  for (const { encounter: e } of pool) {
+    assert.ok(e.title && e.outcome && e.left && e.right)
+    assert.notEqual(e.left, e.right)
+  }
+  assert.equal(new Set(Array.from({ length: 9 }, (_, i) => encounterBrief(i))).size, 9)
+})
+test('encounters require distinct contextual actions and a single supported outcome', () => {
+  for (const left of ['', 'Atlas FIRST!', 'True', 'Agree', 'x'.repeat(29)])
+    assert.equal(verifiedEncounter({ ...pairDraft, left }, pairReview, false), undefined)
+  for (const patch of [{ rightFit: 'UNCLEAR' }, { rightFit: 'SUPPORT' }, { outcome: '' }])
+    assert.equal(verifiedEncounter(pairDraft, { ...pairReview, ...patch }, false), undefined)
+  assert.equal(verifiedEncounter(pairDraft, pairReview, true), undefined)
+  assert.ok(
+    verifiedEncounter(
+      { ...pairDraft, left: pairDraft.right, right: pairDraft.left },
+      { ...pairReview, leftFit: 'REJECT', rightFit: 'SUPPORT' },
+      true,
+    ),
+  )
+})
+test('encounters reuse blind review, and discard ambiguous or vetoed options safely', async () => {
+  for (const mode of ['pass', 'ambiguous', 'veto']) {
+    const b = practice(),
+      s = seminar()
+    s.encounters = true
+    let calls = 0
+    const q = await generate(
+      b,
+      b.concepts[0],
+      '',
+      async (task, input, shape) => {
+        calls++
+        if (shape.scene) {
+          assert.ok(shape.left)
+          return pairDraft
+        }
+        if (shape.verdict) {
+          assert.equal(input.answer, undefined)
+          assert.equal(input.left, pairDraft.left)
+          return mode === 'ambiguous' ? { ...pairReview, rightFit: 'SUPPORT' } : pairReview
+        }
+        if (input.encounter)
+          return { ...agree, consistent: mode !== 'veto', takeaway: 'Option-specific explanation.' }
+        return agree
+      },
+      '',
+      s,
+    )
+    assert.equal(calls, mode === 'veto' ? 4 : 3)
+    assert.equal(q.a, false)
+    assert.equal(!!q.encounter, mode === 'pass')
+    assert.equal(encounterFor(q).scene, mode === 'pass' ? example.scene : q.q)
+    assert.equal(q.why.includes('Option-specific'), mode === 'pass')
+  }
+})

@@ -105,3 +105,39 @@ export function signal(seed) {
   <path fill="var(--sun)" stroke="none" d="M0 -15Q1 0 12 0Q1 0 0 15Q-1 0 -12 0Q-1 0 0 -15"/>
   </svg>`
 }
+
+// Project the visible latitude and longitude grid onto the near hemisphere.
+export function planet(seed) {
+  const seq = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('')
+  const angle = -21 + Math.sin(seed) * 11
+  let n = seed + 25
+  const random = () => (n = (n * 16807) % 2147483647) / 2147483647
+  const band = (i) => `<ellipse rx="${148 + i * 2}" ry="${32 + i * 0.64}" opacity="${i % 4 ? 0.42 : 0.95}" />`
+  return `<svg class="art signal planet" viewBox="-235 -118 470 236" fill="none" stroke="currentColor" stroke-width=".8" aria-hidden="true">
+ <g opacity=".55">${seq(80, () => `<circle cx="${random() * 420 - 210}" cy="${random() * 190 - 95}" r="${random() * 0.8}" fill="currentColor" stroke="none"/>`)}
+ <path stroke-dasharray="2 5" d="M-224 0H224 M0 -118V118"/>
+ ${seq(
+   2,
+   (i) => `<g transform="scale(${i ? -1 : 1} 1)"><path d="M185 -86h14v14 M185 86h14v-14 M207 0h12m-6 -6v12"/>
+ ${seq(17, (j) => `<path d="M190 ${(j - 8) * 6}h${j % 4 ? 3 : 8}"/>`)}</g>`,
+ )}
+ </g>
+ <g transform="rotate(${angle})">
+ <circle cx="83" cy="-39" r="30" fill="var(--sun)" stroke="none"/>
+ <circle cx="83" cy="-39" r="35" stroke="var(--sun)" stroke-dasharray="1 3"/>
+ <g class="orbit">${seq(90, (i) => `<path transform="rotate(${i * 4})" d="M0 -106v${i % 5 ? 2 : 6}" opacity=".5"/>`)}
+ <circle cy="-103" r="3" fill="currentColor"/></g>
+ ${seq(12, band)}
+ <circle r="85" fill="var(--paper)" stroke-width="1.6"/>
+ ${seq(25, (i) => `<ellipse rx="${85 * Math.sin(((i + 1) * Math.PI) / 52)}" ry="85" opacity=".64"/>`)}
+ ${seq(35, (i) => {
+   const a = ((i - 17) * Math.PI) / 36,
+     x = 85 * Math.cos(a),
+     y = 85 * Math.sin(a)
+   return `<path d="M${-x} ${y}Q0 ${y + 26 * Math.cos(a) ** 2} ${x} ${y}" opacity=".75"/>`
+ })}
+ <path d="M-89 29Q0 43 89 29" stroke="var(--paper)" stroke-width="12"/>
+ ${seq(12, (i) => `<path d="M${-148 - i * 2} 0a${148 + i * 2} ${32 + i * 0.64} 0 0 0 ${296 + i * 4} 0" opacity="${i % 4 ? 0.52 : 1}"/>`)}
+ <circle cx="-170" r="4" fill="var(--sun)" stroke="none"/>
+ </g></svg>`
+}
